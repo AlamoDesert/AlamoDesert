@@ -1696,12 +1696,18 @@ export function mount(container, opts = {}) {
     for (const [id, r] of own) if (!r.done || showDone) lane.push({ m: toMin(r.at), done: !!r.done, html: `<div class="tlrchip own${r.done ? " done" : toMin(r.at) <= ctx ? " due" : ""}" data-at="${toMin(r.at)}">
         <button class="rmain" data-remcheck="${esc(id)}" aria-pressed="${!!r.done}" title="${r.done ? "Wieder öffnen" : "Abhaken"}" ${canRem ? "" : "disabled"}><span class="box">${CHECK_SVG}</span><span class="rtxt"><b>${esc(r.at)}</b> ${short(r.t)}</span></button>
         ${canRem && !r.done && canChangeRem(r) ? `<button class="ricon" data-remedit="${esc(id)}" aria-label="Erinnerung ändern" title="Ändern">${PEN_SVG}</button>` : ""}${canRem && canChangeRem(r) ? `<button class="ricon rdel" data-remdel="${esc(id)}" aria-label="Erinnerung löschen" title="Löschen">×</button>` : ""}</div>` });
-    // Aufgaben mit Erinnerung: offen sichtbar; mit „immer“ (remindAlways) bleiben sie nach dem Abhaken stehen (ab 1.28.16), grau mit Haken.
+    // Aufgaben mit Erinnerung: offen sichtbar. Mit „immer“ (remindAlways) bleibt die Erinnerung nach dem Abhaken als offene Karte
+    // stehen (ab 1.28.18): vor der Uhrzeit gesperrt, ab der Uhrzeit bestätigt ein Tipp „Kontrolliert“ (wie im Fenster) – dann weg.
+    const ctrlDone = (id) => { const z = LS.get("rz2taskrem", {}); return !!z && z.date === state.date && ((z.until || {})[id] || 0) - Date.now() > 3600000; };
     for (const { p } of sts) for (const i of p.items) {
       const ck = state.checks[i.id], dn = !!ck && ck.s === "done";
-      if (!i.remind || (ck && !(dn && i.remindAlways))) continue;
-      lane.push({ m: toMin(i.remind), done: dn, html: `<div class="tlrchip item${dn ? " done" : toMin(i.remind) <= ctx ? " due" : ""}" data-at="${toMin(i.remind)}">
-        <button class="rmain" data-id="${esc(i.id)}" aria-pressed="${dn}" title="${dn ? `Erledigt – zur Sicherheit erinnert es trotzdem um ${esc(i.remind)}` : "Aufgabe abhaken"}" ${canRem ? "" : "disabled"}><span class="box">${CHECK_SVG}</span><span class="rtxt"><b>${BELL_SVG}${esc(i.remind)}</b> ${short(i.t)}</span></button>
+      if (!i.remind || (ck && !(dn && i.remindAlways)) || (dn && ctrlDone(i.id))) continue;
+      const at = toMin(i.remind), reached = at <= ctx;
+      const main = dn
+        ? `<button class="rmain" data-trctl="${esc(i.id)}" title="${reached ? "Zur Sicherheit kontrolliert – bestätigen" : `Schon erledigt – zur Sicherheit ab ${esc(i.remind)} kontrollieren`}" ${canRem && reached ? "" : "disabled"}><span class="box">${CHECK_SVG}</span><span class="rtxt"><b>${BELL_SVG}${esc(i.remind)}</b> ${short(i.t)} <em class="rsafe">zur Sicherheit</em></span></button>`
+        : `<button class="rmain" data-id="${esc(i.id)}" aria-pressed="false" title="Aufgabe abhaken" ${canRem ? "" : "disabled"}><span class="box">${CHECK_SVG}</span><span class="rtxt"><b>${BELL_SVG}${esc(i.remind)}</b> ${short(i.t)}</span></button>`;
+      lane.push({ m: at, html: `<div class="tlrchip item${reached ? " due" : ""}${dn ? " safe" : ""}" data-at="${at}">
+        ${main}
         <button class="ricon" data-jump="phase-${esc(p.id)}" aria-label="Zur Aufgabe im Abschnitt ${esc(p.title)}" title="Zur Aufgabe">${JUMP_SVG}</button></div>` });
     }
     // Regelmäßiges (ab 1.27): der nächste Termin steht als Karte im Erinnerungs-Bereich; Haken = erledigt, die Karte springt zur nächsten Zeit.
@@ -4603,6 +4609,7 @@ export function mount(container, opts = {}) {
     if (t.dataset.date) { const sh = t.dataset.shift; if (state.view === "monat") state.backTo = "monat"; goDate(t.dataset.date); state.view = "schicht"; state.shiftSel = sh; render(); return; }
     if (t.dataset.backto) { const to = state.backTo; state.backTo = null; setView(to || "schicht"); return; }
     const stamp = (s) => ({ s, by: actorId(), at: new Date().toISOString() });
+    if (t.dataset.trctl) { if (needPerson()) return; snoozeTaskRem(t.dataset.trctl, 24 * 3600000); render(); return; }
     if (t.dataset.subfold) { const id = t.dataset.subfold; state.subToggle.has(id) ? state.subToggle.delete(id) : state.subToggle.add(id); render(); return; }
     if (t.dataset.subid) return toggleSub(t.dataset.subof, t.dataset.subid, stamp("done"));
     if (t.dataset.id) { const c = state.checks[t.dataset.id]; if (c && c.s === "na") return; setCheck(t.dataset.id, c && c.s === "done" ? null : stamp("done")); }

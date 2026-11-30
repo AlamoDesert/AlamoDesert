@@ -1045,9 +1045,8 @@ li.na .check > .who { color: var(--na) }
 .segradio .segbtn:has(input:checked) { background: var(--accent); color: #fff }
 .segradio .segbtn:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px }
 .edlist .sk { flex: none }
-/* 1.28.16 Erledigte Aufgaben-Erinnerung mit „immer“ bleibt stehen – gleiches Aussehen wie erledigte eigene Erinnerungen */
-.tlrchip.item.done { border-color: var(--line); background: var(--surface-2); color: var(--muted) }
-.tlrchip.item.done .rtxt { text-decoration: line-through } .tlrchip.item.done .rtxt b { color: var(--muted) }
-.tlrchip.item.done .box { background: var(--done); border-color: var(--done) }
-.tlrchip.item.done .box svg { opacity: 1 }
+/* 1.28.18 Aufgabe schon erledigt, Erinnerung „zur Sicherheit“: bleibt offen stehen, vor der Uhrzeit gesperrt */
+.tlrchip.safe .rmain:disabled { cursor: not-allowed }
+.tlrchip.safe .rmain:disabled .box { border-style: dashed }
+.tlrchip .rsafe { font-style: normal; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap }
 .tllane-h { flex-wrap: wrap; row-gap: 4px } .tlh-r { flex-wrap: wrap; justify-content: flex-end } .tlradd { white-space: nowrap }

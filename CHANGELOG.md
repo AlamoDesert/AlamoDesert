@@ -2,6 +2,9 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.18 – 30.11.2026
+- Erinnerung „immer – auch wenn schon erledigt“: Nach dem Abhaken der Aufgabe steht die Erinnerung rechts weiter als offene Karte mit „zur Sicherheit“. Vor der Uhrzeit lässt sie sich nicht bestätigen (Kästchen gestrichelt); ab der Uhrzeit bestätigt ein Tipp „Kontrolliert“, dann verschwindet sie.
+
 ## 1.28.17 – 30.11.2026
 - Der Knopf im Erinnerungs-Bereich heißt jetzt „+ Eigene Erinnerung“ statt „+ Neu“.
 
