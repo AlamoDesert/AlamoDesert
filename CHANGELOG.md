@@ -2,6 +2,9 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.20 – 30.11.2026
+- Abhaken lässt die Liste stehen: Wer nach unten gescrollt hat und etwas abhakt, bleibt an derselben Stelle (vorher sprang der Fahrplan zum laufenden Abschnitt). Gilt für alle Listen, auch im Aufgaben-Plan.
+
 ## 1.28.19 – 30.11.2026
 - Aufgaben-Plan: Aufgaben lassen sich am Griff ⋮⋮ in einen anderen Abschnitt ziehen – in dessen offene Liste oder auf den Kopf eines zugeklappten Abschnitts. Haken und Erinnerungen bleiben erhalten.
 - Erinnerungs-Karte rechts ohne den Zusatz „zur Sicherheit“.

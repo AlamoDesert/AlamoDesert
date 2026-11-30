@@ -659,6 +659,7 @@ function mount(container, opts = {}) {
   let renderPending = false;
   let ptrDown = false;   // Maus/Finger gedrückt in <main> – Neuzeichnen bis zum Loslassen aufschieben
   let scrolledOnce = false;
+  let lastView = null, autoScrollCtx = "", lastViewStable = false; // Scroll-Positionen über Neuzeichnen hinweg (ab 1.28.20)
 
   // raw = ohne Schichtzeiten aus dem Dienstplan (für den Plan-Editor).
   // snap = festgehaltener Plan-Stand eines Tages: vergangene Tage behalten so Aufgaben und Prozente, auch wenn die Vorlagen später geändert werden.
@@ -4318,9 +4319,15 @@ function mount(container, opts = {}) {
     main.hidden = v === "erstattung"; $("ciwrap").hidden = v !== "erstattung";
     if (v === "erstattung") return showCheckinTool();
     if ((v === "plan" || v === "admin" || v === "monat") && !isUnlocked()) { state.pinStage = { mode: state.cfg.adminPin ? "unlock" : "set", next: v }; state.view = "pin"; return render(); }
+    // Scroll-Positionen behalten (ab 1.28.20): Abhaken usw. zeichnet neu, die Liste soll dabei nicht springen.
+    const SCROLL_SEL = ".board, .cbody, .tscroll, .edcol, .edlist";
+    lastViewStable = lastView === v;
+    const keep = lastViewStable ? { main: main.scrollTop, list: [...main.querySelectorAll(SCROLL_SEL)].map(x => x.scrollTop) } : null;
     main.className = ["plan", "monat", "dienst", "admin", "pin", "zeiten"].includes(v) ? "scroll" : "";
     main.innerHTML = v === "monat" ? renderMonth() : v === "plan" ? renderEditor()
       : v === "dienst" ? renderRoster() : v === "admin" ? renderAdmin() : v === "pin" ? renderPin() : v === "zeiten" ? renderTimes() : renderSchicht();
+    if (keep) { main.scrollTop = keep.main; main.querySelectorAll(SCROLL_SEL).forEach((x, i) => { if (keep.list[i]) x.scrollTop = keep.list[i]; }); }
+    lastView = v;
     restoreDrafts();
     maybeAskPerson();
     // Offene Anmeldemaske mit frischen Daten neu zeichnen (z. B. wer inzwischen eingecheckt ist), außer beim Eintippen.
@@ -4378,6 +4385,10 @@ function mount(container, opts = {}) {
 
   // Querformat: aktuelle Spalte ins Bild holen.
   function scrollToNow() {
+    // Nur beim Öffnen der Ansicht oder beim Wechsel von Tag/Schicht zum laufenden Abschnitt springen – nicht bei jedem Neuzeichnen.
+    const ctx = `${state.date}|${state.shiftSel || ""}|${(currentPerson() || {}).id || ""}`;
+    if (ctx === autoScrollCtx && lastViewStable) return;
+    autoScrollCtx = ctx;
     // Erster offener Abschnitt (überfällig oder aktuell) in Zeitreihenfolge.
     const el = root.querySelector(".stop.is-late, .stop.is-now");
     if (!el) return;
