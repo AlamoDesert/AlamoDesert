@@ -2,9 +2,12 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.22 – 30.11.2026
+- Die Liste bleibt immer so, wie man sie verlassen hat: kein automatisches Mitlaufen mehr nach 5 Minuten, kein Sprung beim Zurückwechseln aus einem anderen Reiter, und das Neuzeichnen im Hintergrund verschiebt nichts (die oberste sichtbare Zeile bleibt stehen). Zum laufenden Abschnitt springt die App nur noch beim Start und beim Wechsel von Tag, Schicht oder Person.
+
 ## 1.28.21 – 30.11.2026
 - Die angetippte Zeile bleibt nach dem Abhaken an derselben Stelle auf dem Bildschirm – auch wenn darüber etwas auf- oder zuklappt (klappt der Abschnitt selbst zu, bleibt der nächste stehen).
-- Nach 5 Minuten ohne Bedienung läuft der Fahrplan wieder mit und zeigt den laufenden Abschnitt bzw. die aktuelle Uhrzeit.
+- Nach 5 Minuten ohne Bedienung läuft der Fahrplan wieder mit und zeigt den laufenden Abschnitt bzw. die aktuelle Uhrzeit (in 1.28.22 wieder entfernt).
 - Unterpunkte: Sind alle abgehakt, klappt die Aufgabe zu (Pfeil öffnet sie wieder).
 - Aufgaben-Plan: × am Ende jeder Aufgabe und regelmäßigen Erinnerung zum schnellen Löschen – erster Tipp fragt „Löschen?“, erst der zweite löscht.
 - Aufgaben-Plan: Beim Verschieben gleiten die anderen Zeilen weich zur Seite, die abgelegte Aufgabe leuchtet kurz auf. Eine neu angelegte Aufgabe ist nur noch kurz grün und blendet dann aus.

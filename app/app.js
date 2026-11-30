@@ -640,8 +640,8 @@ export function mount(container, opts = {}) {
   let scrolledOnce = false;
   let lastView = null, autoScrollCtx = "", lastViewStable = false; // Scroll-Positionen über Neuzeichnen hinweg (ab 1.28.20)
   // Ab 1.28.21: zuletzt angetippte Zeile (bleibt nach dem Neuzeichnen an ihrer Bildschirmstelle) und letzte Bedienung (5 Min. Ruhe → mitlaufen).
-  let tapAnchor = null, lastTouch = Date.now(), delAskT = 0;
-  const IDLE_FOLLOW = 5 * 60000;
+  let tapAnchor = null, delAskT = 0;
+  const viewScroll = {}; // Scroll-Stand je Ansicht beim Verlassen (ab 1.28.22: Rückkehr zeigt dieselbe Stelle)
 
   // raw = ohne Schichtzeiten aus dem Dienstplan (für den Plan-Editor).
   // snap = festgehaltener Plan-Stand eines Tages: vergangene Tage behalten so Aufgaben und Prozente, auch wenn die Vorlagen später geändert werden.
@@ -4337,6 +4337,17 @@ export function mount(container, opts = {}) {
     const list = sels.map(sel => { const el = main.querySelector(sel); return el ? { sel, top: el.getBoundingClientRect().top } : null; }).filter(Boolean);
     return list.length ? { list, at: Date.now() } : null;
   }
+  // Oberste sichtbare Zeile im Fahrplan bzw. in der Plan-Liste (für Neuzeichnen ohne Antippen).
+  function topAnchor() {
+    const box = main.querySelector(".board") || main, bt = box.getBoundingClientRect().top;
+    const els = main.querySelectorAll(".board .stop[id], .board ul.items button.check[data-id], .board .tllater, .edphase[data-pid], ul.edlist > li[data-id]");
+    for (const el of els) {
+      const r = el.getBoundingClientRect(); if (r.bottom <= bt + 1) continue;
+      const sel = el.id ? "#" + CSS.escape(el.id) : el.dataset.pid ? `.edphase[data-pid="${CSS.escape(el.dataset.pid)}"]` : el.matches("li") ? `ul.edlist > li[data-id="${CSS.escape(el.dataset.id)}"]` : el.dataset.toggle ? `.tllater[data-toggle="${CSS.escape(el.dataset.toggle)}"]` : `button.check[data-id="${CSS.escape(el.dataset.id)}"]`;
+      return { list: [{ sel, top: r.top }], at: Date.now() };
+    }
+    return null;
+  }
   function scrollerOf(el) {
     for (let x = el && el.parentElement; x && x !== main.parentElement; x = x.parentElement) { const st = getComputedStyle(x); if (/(auto|scroll)/.test(st.overflowY) && x.scrollHeight > x.clientHeight) return x; }
     return null;
@@ -4355,7 +4366,11 @@ export function mount(container, opts = {}) {
     // Scroll-Positionen behalten (ab 1.28.20): Abhaken usw. zeichnet neu, die Liste soll dabei nicht springen.
     const SCROLL_SEL = ".board, .cbody, .tscroll, .edcol, .edlist";
     lastViewStable = lastView === v;
-    const keep = lastViewStable ? { main: main.scrollTop, list: [...main.querySelectorAll(SCROLL_SEL)].map(x => x.scrollTop) } : null;
+    const snap = () => ({ main: main.scrollTop, list: [...main.querySelectorAll(SCROLL_SEL)].map(x => x.scrollTop) });
+    if (lastView && !lastViewStable) viewScroll[lastView] = snap();
+    const keep = lastViewStable ? snap() : viewScroll[v] || null;
+    // Ohne frisches Antippen: die oberste sichtbare Zeile festhalten, damit sich beim Neuzeichnen (z. B. Abschnitt klappt mit der Zeit auf) nichts verschiebt.
+    const viewAnchor = lastViewStable && !(tapAnchor && Date.now() - tapAnchor.at < 5000) ? topAnchor() : null;
     main.className = ["plan", "monat", "dienst", "admin", "pin", "zeiten"].includes(v) ? "scroll" : "";
     main.innerHTML = v === "monat" ? renderMonth() : v === "plan" ? renderEditor()
       : v === "dienst" ? renderRoster() : v === "admin" ? renderAdmin() : v === "pin" ? renderPin() : v === "zeiten" ? renderTimes() : renderSchicht();
@@ -4373,8 +4388,9 @@ export function mount(container, opts = {}) {
     if (v === "schicht") placeNow();
     // Angetippte Zeile (bis 5 s nach dem Tippen) wieder an dieselbe Bildschirmstelle – auch wenn darüber etwas auf- oder zuklappt.
     // Erst nach placeNow: die Karten im Erinnerungs-Bereich bekommen ihre Höhe dort.
-    if (keep && tapAnchor && Date.now() - tapAnchor.at < 5000) {
-      for (const a of tapAnchor.list) {
+    const useA = keep && tapAnchor && Date.now() - tapAnchor.at < 5000 ? tapAnchor : viewAnchor;
+    if (useA) {
+      for (const a of useA.list) {
         const hit = main.querySelector(a.sel); if (!hit) continue;
         const d = hit.getBoundingClientRect().top - a.top, sc = scrollerOf(hit);
         if (Math.abs(d) > 1) { if (sc) sc.scrollTop += d; else window.scrollBy(0, d); }
@@ -4431,7 +4447,7 @@ export function mount(container, opts = {}) {
   function scrollToNow() {
     // Nur beim Öffnen der Ansicht oder beim Wechsel von Tag/Schicht zum laufenden Abschnitt springen – nicht bei jedem Neuzeichnen.
     const ctx = `${state.date}|${state.shiftSel || ""}|${(currentPerson() || {}).id || ""}`;
-    if (ctx === autoScrollCtx && lastViewStable) return;
+    if (ctx === autoScrollCtx) return;
     autoScrollCtx = ctx;
     // Erster offener Abschnitt (überfällig oder aktuell) in Zeitreihenfolge; dazwischen (kein Abschnitt läuft) die Jetzt-Linie.
     const el = root.querySelector(".stop.is-late, .stop.is-now") || root.querySelector("#tl-now:not([hidden])");
@@ -4824,7 +4840,6 @@ export function mount(container, opts = {}) {
   main.addEventListener("pointerdown", (e) => { ptrDown = true; tapAnchor = anchorOf(e.target); }, true);
   // „Löschen?“ am × gilt nur bis zum nächsten Tipp woanders.
   main.addEventListener("click", (e) => { if (state.edDelAsk && !(e.target.closest && e.target.closest("[data-eddel]"))) { state.edDelAsk = null; if (!(e.target.closest && e.target.closest("button"))) render(); } }, true);
-  for (const ev of ["pointerdown", "keydown", "wheel", "touchmove"]) main.addEventListener(ev, () => { lastTouch = Date.now(); }, { capture: true, passive: true });
   // Leitungsbereich: jede Aktion (Tippen, Klicken) verlängert die 10 Minuten – sonst sperrte er mitten in einer längeren Eingabe.
   const keepUnlocked = () => { if (state.unlockedUntil > Date.now()) state.unlockedUntil = Date.now() + 10 * 60000; };
   for (const ev of ["pointerdown", "keydown", "input", "wheel"]) main.addEventListener(ev, keepUnlocked, { capture: true, passive: true });
@@ -4857,11 +4872,7 @@ export function mount(container, opts = {}) {
   // Uhr, Fälligkeiten und „mitlaufende" Spalten jede Minute aktualisieren (nur Anzeige).
   timers.push(setInterval(() => {
     if (["plan", "monat", "admin", "pin", "dienst", "zeiten"].includes(state.view)) { renderHeader(); maybeAskPerson(); maybeRemind(); }
-    else {
-      // 5 Minuten niemand an der App → Fahrplan läuft wieder mit (springt zum laufenden Abschnitt).
-      if (state.view === "schicht" && Date.now() - lastTouch >= IDLE_FOLLOW) { autoScrollCtx = ""; scrolledOnce = false; tapAnchor = null; }
-      render(); if (state.view === "schicht") placeNow();
-    }
+    else { render(); if (state.view === "schicht") placeNow(); }
   }, 30000));
 
   // ---------- Start ----------
