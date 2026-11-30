@@ -2,6 +2,9 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.14 – 30.11.2026
+- Abhaken fühlt sich überall gleich an: Ein Tipp auf eine Erinnerung rechts hakt sie ab, wie bei den Aufgaben (eigene Erinnerungen, Aufgaben mit Uhrzeit, Rundgänge). Ändern (Stift), Löschen (×) und „Zur Aufgabe“ (Pfeil) sind kleine Zeichen daneben. Im Auschecken-Fenster hakt ebenfalls die ganze Zeile ab.
+
 ## 1.28.13 – 30.11.2026
 - Regelmäßige Erinnerungen in beiden Schichten: im Fenster unter „Schicht“ „Beide Schichten“ wählen. Jede Schicht hakt selbst ab, Takt und Popup gelten für beide. Bearbeiten geht in beiden Schichten direkt.
 

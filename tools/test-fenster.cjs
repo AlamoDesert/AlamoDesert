@@ -49,7 +49,7 @@ srv.listen(0, async () => {
   check(await q(p, ".tllane .tlrchip.own").count() === 2 && await q(p, "#phase-own").count() === 0, "Erinnerung: eigener Bereich rechts im Tagesablauf");
   await q(p, "[data-remadd]").click(); await q(p, "#rp-t").fill("Dritte"); await q(p, "#rp-at").fill("16:20"); await q(p, "#rp-t").press("Enter"); await step(300);
   // Erinnerung antippen = ändern: Fenster mit Text und Uhrzeit vorbelegt, Speichern ändert dieselbe Erinnerung
-  await q(p, '.tlrchip [data-remedit]').filter({ hasText: "Zweite" }).click(); await step(100);
+  await q(p, ".tlrchip.own").filter({ hasText: "Zweite" }).locator("[data-remedit]").click(); await step(100);
   check((await q(p, "#rp-title").textContent()) === "Erinnerung ändern" && (await q(p, "#rp-t").inputValue()) === "Zweite", "Erinnerung: Antippen öffnet „Erinnerung ändern“ mit Text");
   await q(p, "#rp-t").fill("Zweite geändert"); await q(p, "#rp-at").fill("17:40"); await q(p, "#rp-t").press("Enter"); await step(300);
   check(await q(p, ".tlrchip.own").count() === 3 && await q(p, ".tlrchip.own").filter({ hasText: "17:40 Zweite geändert" }).count() === 1 && await q(p, ".tlrchip.own").filter({ hasText: /Zweite$/ }).count() === 0, "Erinnerung: Ändern speichert Text und Uhrzeit, keine neue");
@@ -249,6 +249,9 @@ srv.listen(0, async () => {
   const dn = await q(p, ".tldone").innerText().catch(() => "");
   await q(p, ".tldone").click().catch(() => {}); await step(200);
   check(/^✓ 1 Abschnitt erledigt/.test(dn) && !/Erinnerung/.test(dn) && await q(p, ".tllane .tlrchip.own.done").count() === 0 && await q(p, "#phase-start").count() === 0 && await q(p, ".tlsmall").filter({ hasText: "Schichtstart" }).count() === 1, "Tagesablauf: Erledigtes zusammengeklappt – " + dn);
+  // Ab 1.28.14 hakt ein Tipp auf den Text der Erinnerung ab (wie bei Aufgaben)
+  { const n0 = await q(p, ".tllane .tlrchip.own:not(.done)").count(); await q(p, ".tllane .tlrchip.own:not(.done) .rtxt").first().click(); await step(200);
+    check(n0 >= 1 && await q(p, ".tllane .tlrchip.own:not(.done)").count() === n0 - 1 && await q(p, "#rempop").count() === 0, "Erinnerung: Tipp auf den Text hakt ab"); }
   await q(p, ".tlrdone").click(); await step(200);
   const nd = await q(p, ".tllane .tlrchip.own.done").count();
   await q(p, ".tlrdone").click(); await step(200);

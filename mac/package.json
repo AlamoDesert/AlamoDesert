@@ -1,7 +1,7 @@
 {
   "name": "rezeption",
   "productName": "Rezeption",
-  "version": "1.28.13",
+  "version": "1.28.14",
   "description": "Schicht-Checkliste der Rezeption",
   "private": true,
   "main": "main.js",

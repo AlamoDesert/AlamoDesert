@@ -1694,10 +1694,11 @@ export function mount(container, opts = {}) {
     // Erledigte eigene Erinnerungen nur nach „✓ n erledigte“ (state.expanded „_remdone“).
     const showDone = state.expanded.has("_remdone"), nDone = own.filter(([, r]) => r.done).length;
     for (const [id, r] of own) if (!r.done || showDone) lane.push({ m: toMin(r.at), done: !!r.done, html: `<div class="tlrchip own${r.done ? " done" : toMin(r.at) <= ctx ? " due" : ""}" data-at="${toMin(r.at)}">
-        <button class="rcheck" data-remcheck="${esc(id)}" aria-pressed="${!!r.done}" aria-label="${esc(r.t)} ${r.done ? "wieder öffnen" : "erledigt"}" ${canRem ? "" : "disabled"}><span class="box">${CHECK_SVG}</span></button>
-        ${canRem && !r.done ? `<button class="rtxt redit" data-remedit="${esc(id)}" title="Antippen zum Ändern"><b>${esc(r.at)}</b> ${short(r.t)}</button>` : `<span class="rtxt"><b>${esc(r.at)}</b> ${short(r.t)}</span>`}${canRem ? `<button class="rdel" data-remdel="${esc(id)}" aria-label="Erinnerung löschen">×</button>` : ""}</div>` });
+        <button class="rmain" data-remcheck="${esc(id)}" aria-pressed="${!!r.done}" title="${r.done ? "Wieder öffnen" : "Abhaken"}" ${canRem ? "" : "disabled"}><span class="box">${CHECK_SVG}</span><span class="rtxt"><b>${esc(r.at)}</b> ${short(r.t)}</span></button>
+        ${canRem && !r.done && canChangeRem(r) ? `<button class="ricon" data-remedit="${esc(id)}" aria-label="Erinnerung ändern" title="Ändern">${PEN_SVG}</button>` : ""}${canRem && canChangeRem(r) ? `<button class="ricon rdel" data-remdel="${esc(id)}" aria-label="Erinnerung löschen" title="Löschen">×</button>` : ""}</div>` });
     for (const { p } of sts) for (const i of p.items) if (i.remind && !state.checks[i.id]) lane.push({ m: toMin(i.remind), html: `<div class="tlrchip item${toMin(i.remind) <= ctx ? " due" : ""}" data-at="${toMin(i.remind)}">
-        <button class="rjump" data-jump="phase-${esc(p.id)}" title="Aufgabe im Abschnitt ${esc(p.title)}">${BELL_SVG}<span class="rtxt"><b>${esc(i.remind)}</b> ${short(i.t)}</span></button></div>` });
+        <button class="rmain" data-id="${esc(i.id)}" aria-pressed="false" title="Aufgabe abhaken" ${canRem ? "" : "disabled"}><span class="box">${CHECK_SVG}</span><span class="rtxt"><b>${BELL_SVG}${esc(i.remind)}</b> ${short(i.t)}</span></button>
+        <button class="ricon" data-jump="phase-${esc(p.id)}" aria-label="Zur Aufgabe im Abschnitt ${esc(p.title)}" title="Zur Aufgabe">${JUMP_SVG}</button></div>` });
     // Regelmäßiges (ab 1.27): der nächste Termin steht als Karte im Erinnerungs-Bereich; Haken = erledigt, die Karte springt zur nächsten Zeit.
     for (const a of plan.always[key]) {
       if (a.kind !== "rhythm") continue;
@@ -1705,8 +1706,7 @@ export function mount(container, opts = {}) {
       if (a.every && (!info || info.due == null)) continue;
       const m = info && info.due != null ? info.due : ctx, stc = info && info.state !== "ok" ? " " + info.state : "";
       lane.push({ m, rh: true, html: `<div class="tlrchip rh${stc}" data-at="${m}">
-        <button class="rcheck" data-log="${esc(a.id)}" data-shift="${key}" aria-label="${esc(a.t)} erledigt – eintragen" title="Erledigt – nächster Termin rückt nach" ${canRem ? "" : "disabled"}><span class="box">${CHECK_SVG}</span></button>
-        <span class="rtxt"><b>${LOOP_SVG}${a.every ? fmtMin(m) : "jederzeit"}</b> ${short(a.t)}${stc === " over" ? ` <em>überfällig</em>` : ""}</span></div>` });
+        <button class="rmain" data-log="${esc(a.id)}" data-shift="${key}" title="Erledigt – nächster Termin rückt nach" ${canRem ? "" : "disabled"}><span class="box">${CHECK_SVG}</span><span class="rtxt"><b>${LOOP_SVG}${a.every ? fmtMin(m) : "jederzeit"}</b> ${short(a.t)}${stc === " over" ? ` <em>überfällig</em>` : ""}</span></button></div>` });
     }
     lane.sort((x, y) => x.m - y.m);
     // Ab 1.28.1 steht „+ Neu“ (neue Erinnerung) im Kopf des Erinnerungs-Bereichs – der Bereich ist heute deshalb immer da.
@@ -3061,7 +3061,7 @@ export function mount(container, opts = {}) {
     const mins = workedMin({ in: c.entry.in, out: c.out, pause: c.pause });
     const gate = checkoutGate(c);
     const openList = gate ? `<p>${SHIFT_META[gate.key].label}: noch <b>${gate.items.length + gate.confirms.length} offen</b> (${gate.pr.pct} %). Hake sie hier ab oder setze optionale Punkte auf „entfällt“. Bleibt etwas offen, ist ein Grund nötig.</p>
-      <ul class="coopen">${gate.items.map(i => `<li><button class="cobox" data-cocheck="${esc(i.id)}" aria-label="${esc(i.t)} abhaken"></button><span><b>${esc(i.t)}</b><small>${esc(i.phase.from)} ${esc(i.phase.title)}${i.optional ? " · optional" : ""}</small></span>${i.optional ? `<button class="btn sm" data-coskip="${esc(i.id)}">entfällt</button>` : ""}</li>`).join("")}${gate.confirms.map(a => `<li><button class="cobox" data-coconfirm="${esc(a.id)}" aria-label="${esc(a.t)} bestätigen"></button><span><b>${esc(a.t)}</b><small>Pflicht · einmal pro Schicht bestätigen</small></span></li>`).join("")}</ul>` : "";
+      <ul class="coopen">${gate.items.map(i => `<li><button class="corow" data-cocheck="${esc(i.id)}" title="Abhaken"><span class="cobox" aria-hidden="true"></span><span><b>${esc(i.t)}</b><small>${esc(i.phase.from)} ${esc(i.phase.title)}${i.optional ? " · optional" : ""}</small></span></button>${i.optional ? `<button class="btn sm" data-coskip="${esc(i.id)}">entfällt</button>` : ""}</li>`).join("")}${gate.confirms.map(a => `<li><button class="cobox" data-coconfirm="${esc(a.id)}" aria-label="${esc(a.t)} bestätigen"></button><span><b>${esc(a.t)}</b><small>Pflicht · einmal pro Schicht bestätigen</small></span></li>`).join("")}</ul>` : "";
     el.hidden = false;
     el.innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="co-title"><div class="dialog">
       <h2 id="co-title">Auschecken</h2>
@@ -3755,6 +3755,8 @@ export function mount(container, opts = {}) {
     return null;
   }
 
+  const PEN_SVG = '<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>';
+  const JUMP_SVG = '<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13"/><path d="M13 6l6 6-6 6"/></svg>';
   const BELL_SVG = '<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"></path></svg>';
   const KIND_LABEL = { rhythm: "regelmäßig", confirm: "Pflicht", hint: "Hinweis" };
   const ANC_NAME = { s: "nach Beginn", e: "vor Schluss", u: "Sonnenuntergang", t: "feste Uhrzeit", m: "flexibel" };
