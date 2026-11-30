@@ -1048,5 +1048,6 @@ li.na .check > .who { color: var(--na) }
 /* 1.28.18 Aufgabe schon erledigt, Erinnerung „zur Sicherheit“: bleibt offen stehen, vor der Uhrzeit gesperrt */
 .tlrchip.safe .rmain:disabled { cursor: not-allowed }
 .tlrchip.safe .rmain:disabled .box { border-style: dashed }
-.tlrchip .rsafe { font-style: normal; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap }
 .tllane-h { flex-wrap: wrap; row-gap: 4px } .tlh-r { flex-wrap: wrap; justify-content: flex-end } .tlradd { white-space: nowrap }
+/* 1.28.19 Aufgabe in einen zugeklappten Abschnitt ziehen */
+.edphase.droptarget { box-shadow: 0 0 0 2px var(--accent); background: var(--accent-soft) }

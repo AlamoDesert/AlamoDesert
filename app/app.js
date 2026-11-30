@@ -1704,7 +1704,7 @@ export function mount(container, opts = {}) {
       if (!i.remind || (ck && !(dn && i.remindAlways)) || (dn && ctrlDone(i.id))) continue;
       const at = toMin(i.remind), reached = at <= ctx;
       const main = dn
-        ? `<button class="rmain" data-trctl="${esc(i.id)}" title="${reached ? "Zur Sicherheit kontrolliert – bestätigen" : `Schon erledigt – zur Sicherheit ab ${esc(i.remind)} kontrollieren`}" ${canRem && reached ? "" : "disabled"}><span class="box">${CHECK_SVG}</span><span class="rtxt"><b>${BELL_SVG}${esc(i.remind)}</b> ${short(i.t)} <em class="rsafe">zur Sicherheit</em></span></button>`
+        ? `<button class="rmain" data-trctl="${esc(i.id)}" title="${reached ? "Zur Sicherheit kontrolliert – bestätigen" : `Schon erledigt – zur Sicherheit ab ${esc(i.remind)} kontrollieren`}" ${canRem && reached ? "" : "disabled"}><span class="box">${CHECK_SVG}</span><span class="rtxt"><b>${BELL_SVG}${esc(i.remind)}</b> ${short(i.t)}</span></button>`
         : `<button class="rmain" data-id="${esc(i.id)}" aria-pressed="false" title="Aufgabe abhaken" ${canRem ? "" : "disabled"}><span class="box">${CHECK_SVG}</span><span class="rtxt"><b>${BELL_SVG}${esc(i.remind)}</b> ${short(i.t)}</span></button>`;
       lane.push({ m: at, html: `<div class="tlrchip item${reached ? " due" : ""}${dn ? " safe" : ""}" data-at="${at}">
         ${main}
@@ -3817,7 +3817,7 @@ export function mount(container, opts = {}) {
       const add = state.edAdd === p.id
         ? `<form class="edadd" data-addto="${esc(p.id)}"><label for="ed-new">Neue Aufgabe</label><input class="in" id="ed-new" maxlength="200" autocomplete="off" placeholder="Text eingeben, Enter"><button class="btn primary" type="submit">Hinzufügen</button><button class="btn ghost" type="button" data-edaddclose="1">Fertig</button></form>`
         : `<button class="addrow" data-edadd="${esc(p.id)}">+ Aufgabe</button>`;
-      return `<section class="card edphase${p.off ? " off" : ""}${hk !== key ? " mirror" : ""}">
+      return `<section class="card edphase${p.off ? " off" : ""}${hk !== key ? " mirror" : ""}" data-pid="${esc(p.id)}">
         <div class="edhead"><button class="edtoggle" data-edopen="${esc(p.id)}" aria-expanded="${open}"><span class="ttl">${esc(p.title)}</span>${p.off ? '<span class="ancb offb">ausgeblendet</span>' : ""}${p.both ? `<span class="ancb both" title="${hk !== key ? `Angelegt in der ${SHIFT_META[hk].label} – Änderungen gelten für beide` : "Steht auch in der anderen Schicht – Änderungen gelten für beide"}">beide Schichten</span>` : ""}<span class="ancb${pan.anc === "t" ? " fixed" : sunPhase(pan) ? " sun" : ""}">${ANC_NAME[pan.anc]}</span><span class="tm">${pan.anc === "t" ? timesLabel(p, m.we.phases[p.id]) : anchorLabel(pan, p)}</span>${open ? "" : `<span class="cnt">${p.items.length} ${p.items.length === 1 ? "Aufgabe" : "Aufgaben"} ›</span>`}</button>
           <button class="btn ghost sm" data-edphase="${esc(p.id)}">Abschnitt bearbeiten</button></div>
         ${open ? `<ul class="edlist" data-list="phase:${esc(p.id)}">${rows}</ul>${add}` : ""}
@@ -4082,15 +4082,31 @@ export function mount(container, opts = {}) {
     }
   }
   // Sortieren per Ziehen am Griff ⋮⋮ (Maus und Touch); gespeichert wird die neue Reihenfolge beim Loslassen.
+  // Sortieren am Griff. Aufgaben (ab 1.28.19) auch in einen anderen Abschnitt: in dessen offene Liste ziehen oder auf den Kopf
+  // eines zugeklappten Abschnitts fallen lassen (`.droptarget`); am Rand der scrollenden Spalte wird mitgescrollt.
   function startSort(e, grip) {
-    const li = grip.closest("li"), ul = li && li.parentElement;
-    if (!ul || !ul.dataset.list) return;
+    const li = grip.closest("li"), ul0 = li && li.parentElement;
+    if (!ul0 || !ul0.dataset.list) return;
     e.preventDefault();
     drag = { kind: "sort" };
     li.classList.add("dragging");
+    const isPhase = ul0.dataset.list.startsWith("phase:");
+    let ul = ul0, dropCard = null;
+    const setDrop = (c) => { if (dropCard === c) return; if (dropCard) dropCard.classList.remove("droptarget"); dropCard = c; if (c) c.classList.add("droptarget"); };
+    const scroller = (() => { for (let el = ul0.parentElement; el; el = el.parentElement) { const st = getComputedStyle(el); if (/(auto|scroll)/.test(st.overflowY) && el.scrollHeight > el.clientHeight) return el; } return null; })();
     // Auf Dokument-Ebene lauschen: Das Verschieben der Zeile im DOM beendet einen Pointer-Capture am Griff.
     const doc = grip.ownerDocument || document;
     const move = (ev) => {
+      if (scroller) { const r = scroller.getBoundingClientRect(); if (ev.clientY < r.top + 40) scroller.scrollTop -= 14; else if (ev.clientY > r.bottom - 40) scroller.scrollTop += 14; }
+      if (isPhase) {
+        const card = [...main.querySelectorAll(".edphase[data-pid]")].find(c => { const r = c.getBoundingClientRect(); return ev.clientY >= r.top && ev.clientY <= r.bottom; });
+        if (card) {
+          const list = card.querySelector('ul.edlist[data-list^="phase:"]');
+          if (!list) { setDrop(card); return; }
+          setDrop(null);
+          if (list !== ul) { ul = list; ul.appendChild(li); }
+        }
+      }
       const sibs = [...ul.children].filter(x => x !== li);
       const after = sibs.find(x => { const r = x.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
       if (after) { if (li.nextElementSibling !== after) ul.insertBefore(li, after); } else if (ul.lastElementChild !== li) ul.appendChild(li);
@@ -4098,6 +4114,26 @@ export function mount(container, opts = {}) {
     const up = () => {
       doc.removeEventListener("pointermove", move); doc.removeEventListener("pointerup", up); doc.removeEventListener("pointercancel", up);
       drag = null; li.classList.remove("dragging");
+      const id = li.dataset.id, src = ul0.dataset.list.slice(6);
+      const dst = dropCard ? dropCard.dataset.pid : isPhase && ul !== ul0 ? ul.dataset.list.slice(6) : null;
+      setDrop(null);
+      if (dst && dst !== src) {
+        const ids = dropCard ? null : [...ul.children].map(x => x.dataset.id);
+        let moved = null;
+        const ok = editMaster(m => {
+          const sp = findPhase(m, edHome(m, "phase", src), src), dp = findPhase(m, edHome(m, "phase", dst), dst);
+          const k = sp ? sp.items.findIndex(x => x.id === id) : -1;
+          if (k < 0 || !dp) return false;
+          const [it] = sp.items.splice(k, 1);
+          if (!dp.both) delete it.only;
+          if (ids) { const byId = new Map(dp.items.map(x => [x.id, x]).concat([[id, it]])); dp.items = ids.map(x => byId.get(x)).filter(Boolean); }
+          else dp.items.push(it);
+          moved = { t: it.t, to: dp.title };
+        });
+        if (ok && moved) { state.edOpen.add(dst); toast(`„${moved.t}“ ist jetzt in „${moved.to}“`); }
+        render();
+        return;
+      }
       const ids = [...ul.children].map(x => x.dataset.id), list = ul.dataset.list, key = list === "always" ? state.edShift : edHome(getMaster(), "phase", list.slice(6));
       editMaster(m => {
         const arr = list === "always" ? m.plan.always[key] : (findPhase(m, key, list.slice(6)) || {}).items;

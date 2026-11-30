@@ -2,6 +2,10 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.19 – 30.11.2026
+- Aufgaben-Plan: Aufgaben lassen sich am Griff ⋮⋮ in einen anderen Abschnitt ziehen – in dessen offene Liste oder auf den Kopf eines zugeklappten Abschnitts. Haken und Erinnerungen bleiben erhalten.
+- Erinnerungs-Karte rechts ohne den Zusatz „zur Sicherheit“.
+
 ## 1.28.18 – 30.11.2026
 - Erinnerung „immer – auch wenn schon erledigt“: Nach dem Abhaken der Aufgabe steht die Erinnerung rechts weiter als offene Karte mit „zur Sicherheit“. Vor der Uhrzeit lässt sie sich nicht bestätigen (Kästchen gestrichelt); ab der Uhrzeit bestätigt ein Tipp „Kontrolliert“, dann verschwindet sie.
 

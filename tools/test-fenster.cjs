@@ -215,6 +215,20 @@ srv.listen(0, async () => {
     check(okCopy && await q(p, '[data-edshift="spaet"]').getAttribute("aria-pressed") === "true" && (await master()).always.frueh.find(a => a.id === rid).every === 45, "Regelmäßig: beide Schichten, in der Spätschicht bearbeitbar");
     await q(p, `[data-edalways="${rid}"][data-edhome="frueh"]`).click(); await step(); await q(p, "#ep-ashift-frueh").check(); await q(p, "#edpop button[type=submit]").click(); await step(300);
     await q(p, '[data-edshift="frueh"]').click(); await step(); }
+  // Aufgabe in einen anderen Abschnitt ziehen (ab 1.28.19): auf den Kopf eines zugeklappten Abschnitts und zurück in eine offene Liste
+  { const drag = async (from, toBox, dy = 0) => { const g = await from.boundingBox(); await p.mouse.move(g.x + g.width / 2, g.y + g.height / 2); await p.mouse.down(); await p.mouse.move(toBox.x + 40, toBox.y + toBox.height / 2 + dy, { steps: 8 }); await p.mouse.up(); await step(300); };
+    const cards = q(p, ".edcol > .edphase"), c0 = cards.nth(0), c1 = cards.nth(1);
+    if (!(await c0.locator("ul.edlist").count())) { await c0.locator("[data-edopen]").click(); await step(); }
+    if (await c1.locator("ul.edlist").count()) { await c1.locator("[data-edopen]").click(); await step(); }
+    const p0 = await c0.getAttribute("data-pid"), p1 = await c1.getAttribute("data-pid"), iid = await c0.locator("ul.edlist > li").first().getAttribute("data-id");
+    await drag(c0.locator("ul.edlist > li [data-grip]").first(), await c1.locator(".edhead").boundingBox());
+    const mp1 = (await master()).frueh.phases;
+    const inNew = mp1.find(x => x.id === p1).items.some(i => i.id === iid) && !mp1.find(x => x.id === p0).items.some(i => i.id === iid);
+    // zurück: Ziel-Liste ist jetzt offen, Aufgabe an den Anfang des ersten Abschnitts ziehen
+    const row = q(p, `.edphase[data-pid="${p1}"] ul.edlist > li[data-id="${iid}"] [data-grip]`);
+    await drag(row, await q(p, `.edphase[data-pid="${p0}"] ul.edlist > li`).first().boundingBox(), -12);
+    const mp2 = (await master()).frueh.phases;
+    check(inNew && mp2.find(x => x.id === p0).items[0].id === iid && !mp2.find(x => x.id === p1).items.some(i => i.id === iid), "Editor: Aufgabe in anderen Abschnitt ziehen und zurück"); }
 
   // Team: Enter legt an, Feld wird leer
   await q(p, '[data-view="admin"]').click(); await step();
