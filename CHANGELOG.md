@@ -2,6 +2,9 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.2 – 30.11.2026
+- Links an Aufgaben fallen auf: blaues Link-Zeichen direkt hinter dem Aufgabentext und rechts ein deutlicher Knopf „Link öffnen“.
+
 ## 1.28.1 – 30.11.2026
 - Heute ohne Kopfzeile „Fahrplan Früh-/Spätschicht“. „+ Neu“ für eigene Erinnerungen steht im Kopf des Erinnerungs-Bereichs rechts (der Bereich ist heute immer da), Umschalter Früh/Spät und „ⓘ Hinweise“ rechts in der Leiste „Den ganzen Tag“.
 

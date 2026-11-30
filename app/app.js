@@ -1430,9 +1430,9 @@ export function mount(container, opts = {}) {
     return `<li class="${cls}">
       <button class="check" data-id="${esc(item.id)}" aria-pressed="${c && c.s === "done" ? "true" : "false"}"${na ? ' disabled aria-disabled="true" title="Entfällt heute – zum Abhaken erst „rückgängig“ tippen"' : ""}>
         <span class="box">${na ? "" : CHECK_SVG}</span>
-        <span class="txt"><span class="label">${esc(item.t)}</span>${tag}${item.s ? `<span class="sub">${esc(item.s)}</span>` : ""}${c ? `<span class="who">${whoLine(c)}</span>` : ""}</span>
+        <span class="txt"><span class="label">${esc(item.t)}</span>${item.link ? `<span class="hasl" title="Hat einen Link">${LINK_SVG}</span>` : ""}${tag}${item.s ? `<span class="sub">${esc(item.s)}</span>` : ""}${c ? `<span class="who">${whoLine(c)}</span>` : ""}</span>
       </button>
-      ${item.link ? `<a class="golink tasklink" href="${esc(item.link)}" target="_blank" rel="noopener noreferrer" title="${esc(item.link)}">${LINK_SVG}Öffnen</a>` : ""}
+      ${item.link ? `<a class="golink tasklink" href="${esc(item.link)}" target="_blank" rel="noopener noreferrer" title="${esc(item.link)}">${LINK_SVG}Link öffnen</a>` : ""}
       ${checkinsOn() && /check-?ins?\b/i.test(item.t) ? `<button class="golink" data-goview="erstattung" title="Check-ins öffnen">Check-ins ›</button>` : ""}
       ${item.optional ? `<button class="skip" data-skip="${esc(item.id)}" aria-pressed="${na}" ${na ? 'aria-label="Entfällt rückgängig machen"' : ""}>${na ? "rückgängig" : "entfällt"}</button>` : ""}
     </li>`;

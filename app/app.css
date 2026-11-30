@@ -970,3 +970,9 @@ header.top.otherday .datelink { color: var(--other); font-weight: 700 }
 .tlradd svg { width: 13px; height: 13px }
 .tlradd:hover { background: var(--now-soft) }
 .pinright { margin-left: auto; display: inline-flex; gap: 8px; align-items: center }
+
+/* 1.28.2 Link an Aufgaben deutlich als Knopf */
+ul.items li .tasklink { align-self: center; margin: 0 10px 0 4px; padding: 5px 12px; border: 1px solid var(--accent); border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 700 }
+ul.items li .tasklink:hover { background: var(--accent); color: #fff }
+ul.items li .tasklink svg { width: 14px; height: 14px }
+.txt .hasl { display: inline-flex; vertical-align: -2px; margin-left: 6px; color: var(--accent) } .txt .hasl svg { width: 14px; height: 14px }
