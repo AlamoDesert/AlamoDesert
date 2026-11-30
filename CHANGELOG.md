@@ -2,6 +2,9 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.7 – 30.11.2026
+- Aufgaben-Plan: Die Einstellungen unter „Erinnerung als Popup“ (Zeitpunkt, „nur wenn noch offen“/„immer“) erscheinen erst, wenn „Erinnern“ angehakt ist. Genauso bei „Fällig ab“ erst nach „Erst ab einem Zeitpunkt“.
+
 ## 1.28.6 – 30.11.2026
 - Abschnitte in beiden Schichten: Im Abschnitt-Fenster unter „Schicht“ „Beide Schichten“ wählen. Der Abschnitt steht dann in Früh und Spät, jede Schicht hakt selbst ab. Zeiten richten sich nach der jeweiligen Schicht (z. B. „erste ½ Std. nach Beginn“). Gepflegt wird er an einer Stelle; in der anderen Schicht steht im Aufgaben-Plan ein Verweis.
 

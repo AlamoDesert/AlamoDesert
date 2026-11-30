@@ -127,7 +127,10 @@ srv.listen(0, async () => {
   check(mx && mx.aa === "s" && mx.a === 60 && mx.ba === "u" && mx.b === -60 && await q(p, ".edtoggle").filter({ hasText: "von 1 Std. nach Beginn bis 1 Std. vor Sonnenuntergang" }).count() === 1, "Editor: von nach Beginn bis vor Sonnenuntergang");
   await q(p, "[data-edopen]").first().click(); await step();
   await q(p, "[data-editem]").first().click(); await step();
-  await q(p, "#ep-rem").check(); await q(p, "#ep-r-anc").selectOption("u"); await q(p, "#ep-r-um").fill("0");
+  check(await q(p, '[data-remfor="ep-rem"]').isHidden(), "Editor: Erinnerungs-Einstellungen ohne Haken ausgeblendet");
+  await q(p, "#ep-rem").check(); await step();
+  check(await q(p, '[data-remfor="ep-rem"]').isVisible(), "Editor: Haken „Erinnern“ zeigt die Einstellungen");
+  await q(p, "#ep-r-anc").selectOption("u"); await q(p, "#ep-r-um").fill("0");
   await q(p, "#edpop button[type=submit]").click(); await step(300);
   const ri = await p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")).master.plan.frueh.phases.flatMap(x => x.items).find(i => i.ra === "u"));
   check(ri && ri.rm === 0 && await q(p, ".badge.rem").filter({ hasText: "zum Sonnenuntergang" }).count() >= 1, "Editor: Erinnerung zum Sonnenuntergang");

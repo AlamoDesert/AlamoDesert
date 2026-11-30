@@ -3793,10 +3793,10 @@ export function mount(container, opts = {}) {
         <div class="checks"><label><input type="checkbox" id="ep-imp" ${i.important ? "checked" : ""}> Wichtig (rot)</label><label><input type="checkbox" id="ep-opt" ${i.optional ? "checked" : ""}> Darf entfallen</label></div>
         <fieldset class="remfs"><legend>Erinnerung als Popup</legend>
           <label><input type="checkbox" id="ep-rem" ${i.remind ? "checked" : ""}> Erinnern</label>
-          ${pointFields("ep-r", i.ra === "s" || i.ra === "e" ? pointAnchor(i.ra, i.rm, i.remind, m.plan[key]) : { anc: i.ra === "t" ? "t" : "p", m: 15 }, "ep-remwk", i.remind || wkT.from, "ep-remwe", m.we.remind[i.id] || weT.from, true, "um")}
+          <div class="remmore" data-remfor="ep-rem"${i.remind ? "" : " hidden"}>${pointFields("ep-r", i.ra === "s" || i.ra === "e" ? pointAnchor(i.ra, i.rm, i.remind, m.plan[key]) : { anc: i.ra === "t" ? "t" : "p", m: 15 }, "ep-remwk", i.remind || wkT.from, "ep-remwe", m.we.remind[i.id] || weT.from, true, "um")}
           <div class="remwhen" role="radiogroup" aria-label="Wann erinnern">
             <label><input type="radio" name="ep-remwhen" id="ep-remopen" ${i.remindAlways ? "" : "checked"}> nur wenn noch offen</label>
-            <label><input type="radio" name="ep-remwhen" id="ep-remalways" ${i.remindAlways ? "checked" : ""}> immer – auch wenn schon erledigt (zur Sicherheit)</label></div></fieldset>`, true, "Wirklich löschen?");
+            <label><input type="radio" name="ep-remwhen" id="ep-remalways" ${i.remindAlways ? "checked" : ""}> immer – auch wenn schon erledigt (zur Sicherheit)</label></div></div></fieldset>`, true, "Wirklich löschen?");
     }
     if (pop.type === "phase") {
       const p = pop.id ? findPhase(m, key, pop.id) : null;
@@ -3841,14 +3841,14 @@ export function mount(container, opts = {}) {
         <div id="ep-conff"${kind === "confirm" ? "" : " hidden"}>
           <fieldset class="remfs"><legend>Fällig ab (optional)</legend>
             <label><input type="checkbox" id="ep-from" ${a && a.from ? "checked" : ""}> Erst ab einem Zeitpunkt</label>
-            ${pointFields("ep-f", a && a.from ? pointAnchor(a.fa, a.fm, a.from, m.plan[key], a.t) : { anc: "e", m: 60 }, "ep-fromwk", (a && a.from) || "", "ep-fromwe", (a && (m.we.afrom[a.id] || a.from)) || "", false, "ab")}
-            <p class="hint">Vorher bestätigt? Ab dieser Uhrzeit steht der Punkt wieder offen da (z. B. Laptop und Handy laden).</p></fieldset>
+            <div class="remmore" data-remfor="ep-from"${a && a.from ? "" : " hidden"}>${pointFields("ep-f", a && a.from ? pointAnchor(a.fa, a.fm, a.from, m.plan[key], a.t) : { anc: "e", m: 60 }, "ep-fromwk", (a && a.from) || "", "ep-fromwe", (a && (m.we.afrom[a.id] || a.from)) || "", false, "ab")}
+            <p class="hint">Vorher bestätigt? Ab dieser Uhrzeit steht der Punkt wieder offen da (z. B. Laptop und Handy laden).</p></div></fieldset>
           <fieldset class="remfs"><legend>Erinnerung als Popup</legend>
             <label><input type="checkbox" id="ep-rem" ${a && a.remind ? "checked" : ""}> Erinnern</label>
-            ${pointFields("ep-r", a && a.remind ? pointAnchor(a.ra, a.rm, a.remind, m.plan[key], a.t) : { anc: "e", m: 30 }, "ep-remwk", (a && a.remind) || "", "ep-remwe", (a && (m.we.remind[a.id] || a.remind)) || "", false, "um")}
+            <div class="remmore" data-remfor="ep-rem"${a && a.remind ? "" : " hidden"}>${pointFields("ep-r", a && a.remind ? pointAnchor(a.ra, a.rm, a.remind, m.plan[key], a.t) : { anc: "e", m: 30 }, "ep-remwk", (a && a.remind) || "", "ep-remwe", (a && (m.we.remind[a.id] || a.remind)) || "", false, "um")}
             <div class="remwhen" role="radiogroup" aria-label="Wann erinnern">
               <label><input type="radio" name="ep-remwhen" id="ep-remopen" ${a && a.remindAlways ? "" : "checked"}> nur wenn noch offen</label>
-              <label><input type="radio" name="ep-remwhen" id="ep-remalways" ${a && a.remindAlways ? "checked" : ""}> immer – auch wenn schon bestätigt</label></div></fieldset></div>
+              <label><input type="radio" name="ep-remwhen" id="ep-remalways" ${a && a.remindAlways ? "checked" : ""}> immer – auch wenn schon bestätigt</label></div></div></fieldset></div>
         <div class="checks"><label><input type="checkbox" id="ep-imp" ${a && a.important ? "checked" : ""}> Wichtig (rot)</label></div>`, !!a, "Wirklich löschen?");
     }
     return "";
@@ -4142,7 +4142,7 @@ export function mount(container, opts = {}) {
     for (const [id, d] of Object.entries(drafts.vals)) {
       const el = $(id); if (!el || !$("main").contains(el)) continue;
       if ("c" in d) el.checked = d.c; else el.value = d.v;
-      if (el.id === "ep-kind" || el.classList.contains("ancsel")) el.dispatchEvent(new Event("change", { bubbles: true }));
+      if (el.id === "ep-kind" || el.id === "ep-rem" || el.id === "ep-from" || el.classList.contains("ancsel")) el.dispatchEvent(new Event("change", { bubbles: true }));
     }
   }
   function render() {
@@ -4543,6 +4543,8 @@ export function mount(container, opts = {}) {
       const pfx = e.target.dataset.pfx, val = e.target.value;
       main.querySelectorAll("[data-show]").forEach(x => { const [p2, vals] = x.dataset.show.split(":"); if (p2 === pfx) x.hidden = !vals.split(",").includes(val); });
     }
+    // Erinnerung / „Fällig ab“: Einstellungen nur zeigen, wenn der Haken gesetzt ist.
+    if (e.target.id === "ep-rem" || e.target.id === "ep-from") main.querySelectorAll(`[data-remfor="${e.target.id}"]`).forEach(x => { x.hidden = !e.target.checked; });
     if (e.target.id === "ep-kind") { const f = $("ep-everyf"), g = $("ep-conff"); if (f) f.hidden = e.target.value !== "rhythm"; if (g) g.hidden = e.target.value !== "confirm"; }
   });
   main.addEventListener("submit", (e) => {

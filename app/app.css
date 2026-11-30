@@ -986,3 +986,6 @@ ul.items li .tasklink svg { width: 14px; height: 14px }
 .ancb.both { color: var(--logo, #4a7290) }
 .edphase.mirror { background: transparent; border-style: dashed; box-shadow: none }
 .edphase.mirror .edtoggle .cnt { color: var(--accent) }
+/* 1.28.7 Erinnerungs-Einstellungen erst nach dem Haken */
+.remmore { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center }
+.remmore[hidden] { display: none }
