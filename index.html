@@ -558,14 +558,14 @@ function mount(container, opts = {}) {
         const t = str(a.t, 200).trim();
         if (!t) return null;
         const every = Number.isInteger(a.every) && a.every >= 0 && a.every <= 480 ? a.every : (a.rounds === true ? 60 : 0);
-        // Art: rhythm (Zähler + fällig), confirm (Pflicht, einmal pro Schicht bestätigen), hint (nur Hinweis).
+        // Art: rhythm (abhaken + fällig), confirm (Pflicht, einmal pro Schicht bestätigen), hint (nur Hinweis).
         // Ältere Pläne ohne Art: mit Rhythmus → rhythm, Laptop/Handy/Spülbecken → confirm, sonst hint.
         let kind = ["rhythm", "confirm", "hint"].includes(a.kind) ? a.kind : every > 0 ? "rhythm" : /laptop|handy|spülbecken|spuelbecken/i.test(t) ? "confirm" : "hint";
         // Pflicht: from = fällig ab (vorher Bestätigtes gilt ab dann nicht mehr), remind = Erinnerungs-Popup (remindAlways: auch wenn bestätigt).
-        // Regelmäßig: remindOver = Popup, sobald überfällig.
+        // Regelmäßig: Popup, sobald fällig (ab 1.28.4 Standard); remindOver: false = kein Popup.
         const extra = kind === "confirm"
           ? { ...(TIME_RE.test(a.from) ? { from: a.from, ...ancOf(a.fa, a.fm, "fa", "fm") } : {}), ...(TIME_RE.test(a.remind) ? { remind: a.remind, ...(a.remindAlways === true ? { remindAlways: true } : {}), ...ancOf(a.ra, a.rm, "ra", "rm") } : {}) }
-          : kind === "rhythm" && a.remindOver === true ? { remindOver: true } : {};
+          : kind === "rhythm" && a.remindOver === false ? { remindOver: false } : {};
         return { id: ID_RE.test(a.id) ? a.id : newId("a"), t, s: str(a.s, 200), important: a.important === true, kind, every: kind === "rhythm" ? (every || 60) : 0, ...extra };
       }).filter(Boolean);
     }
@@ -1514,7 +1514,6 @@ function mount(container, opts = {}) {
         <button class="tap" data-log="${esc(a.id)}" data-shift="${key}" ${canLog ? "" : 'disabled title="Nur am heutigen Tag"'} aria-label="${esc(a.t)} erledigt – eintragen">
           <span class="ic" aria-hidden="true">${LOOP_SVG}</span>
           <span><span class="label">${esc(a.t)}</span><span class="sub">${sub}</span>${last ? `<span class="last">zuletzt ${lastTime(last)}</span>` : ""}</span>
-          <span class="cnt${entries.length ? "" : " zero"}" title="heute in dieser Schicht">${entries.length}×</span>
         </button>
       </li>` };
     });
@@ -3218,10 +3217,10 @@ function mount(container, opts = {}) {
       let done = null, still = true;
       if (tr.kind === "own") { const r = state.rem[tr.id]; still = !!r && !r.done; }
       else if (tr.kind === "confirm") { const st = confirmState(tr.key, tr.item, nowMin()); done = st.ok && st.last ? { s: "done", by: st.last.by, at: st.last.at } : null; }
-      else if (tr.kind === "rhythm") { const info = dueInfo(P(), tr.key, tr.item, nowMin()); still = !!info && info.state === "over"; }
+      else if (tr.kind === "rhythm") { const info = dueInfo(P(), tr.key, tr.item, nowMin()); still = !!info && info.state !== "ok"; }
       else done = state.checks[tr.id] || null;
       if (!still || (done && !tr.item.remindAlways)) { state.taskRem = null; return renderRemind(); }
-      const head = tr.kind === "rhythm" ? `Überfällig · fällig seit ${esc(tr.item.remind)}` : `${done ? "Zur Sicherheit" : "Erinnerung"} · ${esc(tr.item.remind)}`;
+      const head = tr.kind === "rhythm" ? ((dueInfo(P(), tr.key, tr.item, nowMin()) || {}).state === "over" ? `Überfällig · fällig seit ${esc(tr.item.remind)}` : `Fällig · ${esc(tr.item.remind)}`) : `${done ? "Zur Sicherheit" : "Erinnerung"} · ${esc(tr.item.remind)}`;
       const attrs = `data-trkind="${tr.kind}" data-trkey="${tr.key || ""}"`;
       el.hidden = false;
       el.innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="tr-title"><div class="dialog taskrem">
@@ -3741,7 +3740,7 @@ function mount(container, opts = {}) {
       const fa = a.from ? pointAnchor(a.fa, a.fm, a.from, s, a.t) : null, ra = a.remind ? pointAnchor(a.ra, a.rm, a.remind, s, a.t) : null;
       const from = a.from ? `<span class="badge">ab ${esc(fa.anc === "t" ? pair(a.from, m.we.afrom[a.id] || a.from) : pointLabel(fa))}</span>` : "";
       const rem = a.remind ? `<span class="badge rem">${BELL_SVG}${esc(ra.anc === "t" ? pair(a.remind, m.we.remind[a.id] || a.remind) : pointLabel(ra))}${a.remindAlways ? " · immer" : ""}</span>`
-        : a.remindOver ? `<span class="badge rem">${BELL_SVG}wenn überfällig</span>` : "";
+        : a.kind === "rhythm" && a.remindOver !== false ? `<span class="badge rem">${BELL_SVG}wenn fällig</span>` : "";
       return `<li data-id="${esc(a.id)}"><span class="grip" data-grip="1" aria-hidden="true" title="Ziehen zum Sortieren">⋮⋮</span><button class="edtxt${a.important ? " imp" : ""}" data-edalways="${esc(a.id)}">${esc(a.t)}</button><span class="badge">${a.kind === "rhythm" ? `alle ${a.every} Min.` : KIND_LABEL[a.kind]}</span>${from}${rem}</li>`;
     }).join("");
     return `<div class="edtop"><h2>Aufgaben-Plan</h2><div class="seg" role="group" aria-label="Schicht">${seg}</div>
@@ -3807,9 +3806,9 @@ function mount(container, opts = {}) {
       return frame(a ? "Daueraufgabe bearbeiten" : "Neue Daueraufgabe", `
         ${fld("Aufgabe", `<input class="in" id="ep-t" maxlength="200" value="${esc(a ? a.t : "")}" required>`)}
         ${fld("Hinweis (optional)", `<input class="in" id="ep-s" maxlength="200" value="${esc(a ? a.s || "" : "")}">`)}
-        ${fld("Art", `<select class="in" id="ep-kind"><option value="confirm"${kind === "confirm" ? " selected" : ""}>Pflicht – einmal pro Schicht bestätigen</option><option value="rhythm"${kind === "rhythm" ? " selected" : ""}>Regelmäßig – mit Zähler</option><option value="hint"${kind === "hint" ? " selected" : ""}>Nur Hinweis</option></select>`)}
+        ${fld("Art", `<select class="in" id="ep-kind"><option value="confirm"${kind === "confirm" ? " selected" : ""}>Pflicht – einmal pro Schicht bestätigen</option><option value="rhythm"${kind === "rhythm" ? " selected" : ""}>Regelmäßig – immer wieder abhaken</option><option value="hint"${kind === "hint" ? " selected" : ""}>Nur Hinweis</option></select>`)}
         <div id="ep-everyf"${kind === "rhythm" ? "" : " hidden"}>${fld("Alle … Minuten", `<input class="in" type="number" id="ep-every" min="5" max="480" step="5" value="${a && a.every ? a.every : 60}">`)}
-          <div class="checks"><label><input type="checkbox" id="ep-over" ${a && a.remindOver ? "checked" : ""}> Erinnerung als Popup, sobald überfällig</label></div></div>
+          <div class="checks"><label><input type="checkbox" id="ep-over" ${a && a.remindOver === false ? "" : "checked"}> Erinnerung als Popup, sobald fällig</label></div></div>
         <div id="ep-conff"${kind === "confirm" ? "" : " hidden"}>
           <fieldset class="remfs"><legend>Fällig ab (optional)</legend>
             <label><input type="checkbox" id="ep-from" ${a && a.from ? "checked" : ""}> Erst ab einem Zeitpunkt</label>
@@ -3910,7 +3909,7 @@ function mount(container, opts = {}) {
         const st = m.plan[key].start;
         if (from) { a.from = TIME_RE.test(fwk) ? fwk : st; m.we.afrom[a.id] = TIME_RE.test(fwe) ? fwe : a.from; if (fp.rel) { a.fa = fp.anc; a.fm = fp.m; } else a.fa = "t"; }
         if (rem) { a.remind = TIME_RE.test(rwk) ? rwk : st; m.we.remind[a.id] = TIME_RE.test(rwe) ? rwe : a.remind; if (rp.rel) { a.ra = rp.anc; a.rm = rp.m; } else a.ra = "t"; if (c("ep-remalways")) a.remindAlways = true; }
-        if (kind === "rhythm" && c("ep-over")) a.remindOver = true;
+        if (kind === "rhythm" && !c("ep-over")) a.remindOver = false;
       });
     }
     if (ok) closeEdPop();
@@ -3989,7 +3988,7 @@ function mount(container, opts = {}) {
     for (const a of plan.always[key]) {
       if (!free(a.id)) continue;
       if (a.kind === "confirm" && a.remind && now >= toMin(a.remind) && (a.remindAlways || !confirmState(key, a, now).ok)) return { id: a.id, key, kind: "confirm", item: a };
-      if (a.kind === "rhythm" && a.remindOver) { const info = dueInfo(plan, key, a, now); if (info && info.state === "over") return { id: a.id, key, kind: "rhythm", item: { ...a, remind: fmtMin(info.due) } }; }
+      if (a.kind === "rhythm" && a.remindOver !== false) { const info = dueInfo(plan, key, a, now); if (info && info.state !== "ok") return { id: a.id, key, kind: "rhythm", item: { ...a, remind: fmtMin(info.due) } }; }
     }
     return null;
   }

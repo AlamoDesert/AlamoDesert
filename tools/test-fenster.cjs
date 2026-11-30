@@ -207,6 +207,18 @@ srv.listen(0, async () => {
     const rh1 = q(p, ".tlrchip.rh").filter({ hasText: name });
     check(await rh1.count() === 0 || +(await rh1.first().getAttribute("data-at")) > at0, "Heute: Rundgang abhaken rückt den nächsten Termin nach");
   } else check(false, "Heute: Rundgang-Karte im Erinnerungs-Bereich fehlt");
+  // Regelmäßige Erinnerung (ab 1.28.4): Popup zur fälligen Zeit, ohne Häkchen im Plan; kein Zähler
+  check(await q(p, ".always .cnt").count() === 0, "Rundgang: kein Zähler mehr");
+  { let rhPop = null;
+    for (let n = 0; n < 30 && !rhPop; n++) {
+      await step(5 * 60000);
+      if (await q(p, '#remind [data-trkind="rhythm"]').count()) rhPop = await q(p, "#remind .trhead").innerText();
+      else if (await q(p, "#remind [data-trsnooze]").count()) await q(p, "#remind [data-trsnooze]").click();
+      else if (await q(p, "#remind [data-hlater]").count()) await q(p, "#remind [data-hlater]").click();
+      else if (await q(p, "#remind [data-stillok]").count()) await q(p, "#remind [data-stillok]").click();
+    }
+    check(!!rhPop && /^Fällig/i.test(rhPop.trim()), "Rundgang: Popup kommt, sobald fällig");
+    if (rhPop) { await q(p, '#remind [data-trkind="rhythm"]').click(); await step(200); check(await q(p, '#remind [data-trkind="rhythm"]').count() === 0, "Rundgang: Erledigt im Popup schließt es"); } }
 
   // Kopfzeile ab 1.26: Datum unter der Uhr öffnet den eigenen Kalender direkt darunter, anderer Tag = orange mit ↩ Heute
   check(/^\w+, \d\d\.\d\d\.$/.test(await q(p, "#datelabel").innerText()) && await q(p, "#dnmore").isHidden(), "Kopf: Datum mit Wochentag, heute ohne Pfeile");
