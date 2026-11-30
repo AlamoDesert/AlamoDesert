@@ -710,7 +710,8 @@ function mount(container, opts = {}) {
   const sunRel = (n) => n === 0 ? "zum Sonnenuntergang" : n < 0 ? `${-n} Min. vor Sonnenuntergang` : `${n} Min. nach Sonnenuntergang`;
   // Beschriftung „nach Beginn“ / „vor Schluss“ für Editor und Fenster.
   // Abschnitte in Stunden (Eingabe in halben Stunden): 90 → „1,5“.
-  const hrs = (min) => String(Math.round(min / 60 * 100) / 100).replace(".", ",");
+  // Stunden als Text: Viertelstunden als Bruch (1¼, ½), sonst Dezimalzahl.
+  const hrs = (min) => { const q = min / 15; if (Number.isInteger(q)) { const h = Math.floor(q / 4), f = ["", "¼", "½", "¾"][q % 4]; return h ? `${h}${f}` : (f || "0"); } return String(Math.round(min / 60 * 100) / 100).replace(".", ","); };
   const sunRelH = (n) => n === 0 ? "Sonnenuntergang" : n < 0 ? `${hrs(-n)} Std. vor Sonnenuntergang` : `${hrs(n)} Std. nach Sonnenuntergang`;
   function anchorLabel(an, p) {
     if (an.anc === "s") return an.a === 0 ? `erste ${hrs(an.b)} Std. nach Beginn` : `${hrs(an.a)}–${hrs(an.b)} Std. nach Beginn`;
@@ -3693,7 +3694,7 @@ function mount(container, opts = {}) {
   // Minuten zum Sonnenuntergang: Zahl + „vor/nach“ (gespeichert vorzeichenbehaftet, negativ = vorher).
   // Auswahl in halben Stunden (Wert = Minuten); ein krummer alter Wert (z. B. 45 Min.) bleibt als eigene Option erhalten.
   function hourSel(id, min, maxH, label) {
-    const opts = Array.from({ length: maxH * 2 + 1 }, (_, i) => i * 30);
+    const opts = Array.from({ length: maxH * 4 + 1 }, (_, i) => i * 15);
     if (Number.isInteger(min) && !opts.includes(min)) opts.push(min);
     return `<select class="in hsel" id="${id}" aria-label="${label} (Stunden)">${opts.sort((x, y) => x - y).map(m => `<option value="${m}"${m === min ? " selected" : ""}>${hrs(m)}</option>`).join("")}</select>`;
   }

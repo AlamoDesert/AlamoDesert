@@ -2,6 +2,9 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.3 – 30.11.2026
+- Aufgaben-Plan: Abschnittszeiten (Stunden nach Beginn, vor Schluss, um den Sonnenuntergang) lassen sich in 15-Minuten-Schritten einstellen statt in halben Stunden. Anzeige als ¼, ½, ¾ (z. B. „erste 1¼ Std. nach Beginn“).
+
 ## 1.28.2 – 30.11.2026
 - Links an Aufgaben fallen auf: blaues Link-Zeichen direkt hinter dem Aufgabentext und rechts ein deutlicher Knopf „Link öffnen“.
 
