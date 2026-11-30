@@ -989,3 +989,24 @@ ul.items li .tasklink svg { width: 14px; height: 14px }
 /* 1.28.7 Erinnerungs-Einstellungen erst nach dem Haken */
 .remmore { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center }
 .remmore[hidden] { display: none }
+/* 1.28.8 Unterpunkte (Variante B): ausgeklappt, solange offen; rechts Balken, Zähler, Pfeil */
+ul.items li.hassub { flex-wrap: wrap }
+.sfold { flex: none; display: flex; align-items: center; gap: 8px; align-self: center; background: none; border: 0; border-radius: 8px; padding: 6px 10px; margin-right: 4px; color: var(--muted) }
+.sfold:hover { background: var(--surface-2) }
+.sbar { width: 48px; height: 4px; border-radius: 2px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden }
+.sbar i { display: block; height: 100%; background: var(--done) }
+.scnt { font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 2.6em; text-align: right }
+.sfold.full .scnt { color: var(--done) }
+.schev { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; transition: transform .15s }
+.sfold[aria-expanded="true"] .schev { transform: rotate(90deg) }
+.sitems { flex-basis: 100%; display: grid; gap: 1px; margin: -4px 12px 8px 23px; padding-left: 14px; border-left: 2px solid var(--line) }
+.sitem { display: flex; gap: 10px; align-items: center; text-align: left; background: none; border: 0; border-radius: 6px; padding: 5px 8px; min-height: 34px; color: inherit; font: inherit; font-size: 15px }
+.sitem:hover:not(:disabled) { background: var(--surface-2) }
+.sitem .box { width: 19px; height: 19px; border-radius: 5px }
+.sitem .box svg { width: 12px; height: 12px }
+.sitem.on .box { background: var(--done); border-color: var(--done) }
+.sitem.on .box svg { opacity: 1 }
+.sitem.on .slbl { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line) }
+li.part > .check .box { border-color: var(--done); position: relative }
+li.part > .check .box::after { content: ""; position: absolute; left: 4px; right: 4px; top: 50%; height: 3px; margin-top: -1.5px; background: var(--done); border-radius: 2px }
+@media (prefers-reduced-motion: reduce) { .schev { transition: none } }

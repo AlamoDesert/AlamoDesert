@@ -142,6 +142,15 @@ srv.listen(0, async () => {
   await q(p, "#ep-link").fill("drive.google.com/file/d/test"); await q(p, "#edpop button[type=submit]").click(); await step(300);
   const li = await p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")).master.plan.frueh.phases.flatMap(x => x.items).find(i => i.link));
   check(linkErr && li && li.link === "https://drive.google.com/file/d/test" && await q(p, ".edlink").count() >= 1, "Editor: Link an Aufgabe speichern (nur Web-Adressen)");
+  // Unterpunkte (ab 1.28.8): eine Zeile = ein Punkt, gleicher Text behält seine ID, leer = keine Unterpunkte
+  const subOf = () => p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")).master.plan.frueh.phases.flatMap(x => x.items).find(i => i.link).sub);
+  await q(p, "[data-editem]").first().click(); await step(); await q(p, "#ep-subs").fill("Halle\n\n Lounge "); await q(p, "#edpop button[type=submit]").click(); await step(300);
+  const su1 = await subOf();
+  await q(p, "[data-editem]").first().click(); await step(); await q(p, "#ep-subs").fill("Lounge\nAußen"); await q(p, "#edpop button[type=submit]").click(); await step(300);
+  const su2 = await subOf();
+  check(su1 && su1.length === 2 && su1[1].t === "Lounge" && su2 && su2.length === 2 && su2[0].id === su1[1].id && su2[1].id !== su1[0].id && await q(p, ".edlist .badge").filter({ hasText: "2 Punkte" }).count() >= 1, "Editor: Unterpunkte speichern, gleicher Text behält seine ID");
+  await q(p, "[data-editem]").first().click(); await step(); await q(p, "#ep-subs").fill(""); await q(p, "#edpop button[type=submit]").click(); await step(300);
+  check(!(await subOf()), "Editor: leere Unterpunkte entfernen sie");
 
   // Abschnitt in die andere Schicht verschieben (und zurück), Abschnitt ausblenden
   const master = () => p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")).master.plan);

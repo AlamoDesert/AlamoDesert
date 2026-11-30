@@ -2,6 +2,9 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.8 – 30.11.2026
+- Aufgaben mit Unterpunkten: Im Aufgaben-Plan unter „Unterpunkte“ einen Punkt pro Zeile eintragen. Im Fahrplan stehen die Punkte ausgeklappt unter der Aufgabe, rechts Fortschritt und Zähler (z. B. 1/3) mit Pfeil zum Zu- und Aufklappen. Sind alle abgehakt, ist die Aufgabe erledigt und klappt zu. Die Aufgabe als Ganzes abhaken geht weiter.
+
 ## 1.28.7 – 30.11.2026
 - Aufgaben-Plan: Die Einstellungen unter „Erinnerung als Popup“ (Zeitpunkt, „nur wenn noch offen“/„immer“) erscheinen erst, wenn „Erinnern“ angehakt ist. Genauso bei „Fällig ab“ erst nach „Erst ab einem Zeitpunkt“.
 

@@ -521,7 +521,13 @@ export function mount(container, opts = {}) {
           const t = str(i.t, 200).trim();
           if (!t) return null;
           seen.add(i.id);
-          return { id: i.id, t, s: str(i.s, 300), important: i.important === true, optional: i.optional === true, ...(linkOk(i.link) ? { link: i.link.trim() } : {}), ...(TIME_RE.test(i.remind) ? { remind: i.remind, ...(i.remindAlways === true ? { remindAlways: true } : {}), ...ancOf(i.ra, i.rm, "ra", "rm") } : {}) };
+          // Unterpunkte (ab 1.28.8): sub = [{ id, t }]; Haken je Unterpunkt unter seiner ID, die Aufgabe ist erledigt, wenn alle abgehakt sind.
+          const sub = (Array.isArray(i.sub) ? i.sub : []).slice(0, 20).map(u => {
+            if (!u || typeof u !== "object" || !ID_RE.test(u.id) || seen.has(u.id)) return null;
+            const ut = str(u.t, 120).trim(); if (!ut) return null;
+            seen.add(u.id); return { id: u.id, t: ut };
+          }).filter(Boolean);
+          return { id: i.id, t, s: str(i.s, 300), important: i.important === true, optional: i.optional === true, ...(sub.length ? { sub } : {}), ...(linkOk(i.link) ? { link: i.link.trim() } : {}), ...(TIME_RE.test(i.remind) ? { remind: i.remind, ...(i.remindAlways === true ? { remindAlways: true } : {}), ...ancOf(i.ra, i.rm, "ra", "rm") } : {}) };
         }).filter(Boolean);
         // anc „m“ (ab 1.28.5): von und bis mit eigenem Bezug (aa/ba = s/e/u). Ältere Versionen kennen „m“ nicht und leiten aus from/to ab.
         const an = p.anc === "t" ? { anc: "t" } : p.anc === "m" && relAnc(p.aa) && relAnc(p.ba) && p.aa !== p.ba && offOk(p.a) && offOk(p.b) ? { anc: "m", aa: p.aa, a: p.a, ba: p.ba, b: p.b }
@@ -594,6 +600,7 @@ export function mount(container, opts = {}) {
     month: {},           // date -> { checks, plan }
     names: {},
     expanded: new Set(),
+    subToggle: new Set(), // Aufgaben mit Unterpunkten, die von Hand anders stehen als üblich (offen = zugeklappt, erledigt = aufgeklappt)
     confirm: null,       // zweistufiges Löschen
     mode: "loading",
     readOnly: false,
@@ -1076,18 +1083,42 @@ export function mount(container, opts = {}) {
   const persistCfg = (patch) => persistDoc("config/plan", patch, cfgPayload(), "rz2cfg", cfgPayload());
 
   function setCheck(id, value) {
+    // Aufgabe mit Unterpunkten ab- oder anhaken: beim Zurücknehmen auch die Unterpunkte leeren.
+    const it = derive(P()).item[id], patch = { [id]: value };
+    if (!value && it && it.sub) for (const u of it.sub) if (state.checks[u.id]) patch[u.id] = null;
+    setChecks(patch);
+  }
+  // Unterpunkt umschalten. Ist die Aufgabe schon erledigt (z. B. als Ganzes abgehakt), gelten alle Unterpunkte als erledigt:
+  // Zurücknehmen eines Punkts schreibt die übrigen einzeln fest und nimmt die Aufgabe zurück. Letzter Punkt → Aufgabe erledigt.
+  function toggleSub(itemId, subId, stamp) {
+    const it = derive(P()).item[itemId]; if (!it || !it.sub) return;
+    const c = state.checks[itemId]; if (c && c.s === "na") return;
+    const itemDone = !!c && c.s === "done", on = (u) => itemDone || !!state.checks[u.id];
+    const patch = {}, turnOn = !on(it.sub.find(u => u.id === subId) || {});
+    if (itemDone && !turnOn) {
+      for (const u of it.sub) if (u.id !== subId && !state.checks[u.id]) patch[u.id] = stamp;
+      patch[subId] = null; patch[itemId] = null;
+    } else {
+      patch[subId] = turnOn ? stamp : null;
+      if (turnOn && it.sub.every(u => u.id === subId || on(u))) patch[itemId] = stamp;
+    }
+    setChecks(patch);
+  }
+  function setChecks(patch) {
     if (state.readOnly) { setStatus("Nur Lesezugriff – Änderungen werden nicht gespeichert", true); return; }
     if (needPerson()) return;
-    const next = { ...state.checks, [id]: value };
-    if (!value) delete next[id];
+    const next = { ...state.checks, ...patch };
+    for (const [k, v] of Object.entries(patch)) if (!v) delete next[k];
     state.checks = next;
+    for (const k of Object.keys(patch)) state.subToggle.delete(k);
     state.month = { ...state.month, [state.date]: { checks: next, plan: state.dayPlan, snap: state.daySnap } };
     // Abschnitt komplett (erledigt oder „entfällt“) → wieder zuklappen, auch wenn er vorher von Hand aufgeklappt wurde.
-    if (value) { const it = derive(P()).item[id]; if (it && it.phase.items.every(i => next[i.id])) state.expanded.delete(it.phase.id); }
+    const d = derive(P()), anyOn = Object.values(patch).some(Boolean);
+    for (const [k, v] of Object.entries(patch)) { const it = v && d.item[k]; if (it && it.phase.items.every(i => next[i.id])) state.expanded.delete(it.phase.id); }
     render();
-    persistDay(state.date, { checks: { [id]: value } });
+    persistDay(state.date, { checks: patch });
     // Letzter Punkt der Spätschicht heute erledigt → Tagesabschluss sichern.
-    if (value && state.date === isoDate(new Date())) {
+    if (anyOn && state.date === isoDate(new Date())) {
       const pr = progress(P(), "spaet", next);
       if (pr.total && pr.done === pr.total) autoBackup("day");
     }
@@ -1440,14 +1471,20 @@ export function mount(container, opts = {}) {
     const tag = (opts.showPhase ? `<span class="tag">${esc(item.phase.title)} · bis ${item.phase.to}</span>` : "") + (item.remind && (!c || item.remindAlways) ? `<span class="remtag" title="${item.remindAlways ? "Erinnerung als Popup, auch wenn schon erledigt" : "Erinnerung als Popup"}">${BELL_SVG}${esc(item.remind)}</span>` : "");
     // „entfällt“ sperrt den Haken für diesen Tag; nur „rückgängig“ gibt ihn wieder frei.
     const na = !!c && c.s === "na";
-    return `<li class="${cls}">
+    // Unterpunkte (Variante B, ab 1.28.8): offen = ausgeklappt, erledigt = zugeklappt; rechts Balken, Zähler und Pfeil zum Umschalten.
+    const subs = item.sub || [], done = !!c && c.s === "done", subOn = (u) => done || !!state.checks[u.id];
+    const nOn = subs.filter(subOn).length, part = subs.length && !c && nOn > 0;
+    const unfold = subs.length && !na && (!c !== state.subToggle.has(item.id));
+    const fold = subs.length && !na ? `<button class="sfold${nOn === subs.length ? " full" : ""}" data-subfold="${esc(item.id)}" aria-expanded="${!!unfold}" aria-label="${unfold ? "Unterpunkte zuklappen" : "Unterpunkte aufklappen"}"><span class="sbar"><i style="width:${Math.round(nOn / subs.length * 100)}%"></i></span><span class="scnt">${nOn}/${subs.length}</span><svg class="schev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>` : "";
+    const subHtml = unfold ? `<div class="sitems">${subs.map(u => `<button class="sitem${subOn(u) ? " on" : ""}" data-subid="${esc(u.id)}" data-subof="${esc(item.id)}" aria-pressed="${subOn(u)}"${na ? " disabled" : ""}><span class="box">${CHECK_SVG}</span><span class="slbl">${esc(u.t)}</span></button>`).join("")}</div>` : "";
+    return `<li class="${cls}${subs.length ? " hassub" : ""}${part ? " part" : ""}">
       <button class="check" data-id="${esc(item.id)}" aria-pressed="${c && c.s === "done" ? "true" : "false"}"${na ? ' disabled aria-disabled="true" title="Entfällt heute – zum Abhaken erst „rückgängig“ tippen"' : ""}>
         <span class="box">${na ? "" : CHECK_SVG}</span>
         <span class="txt"><span class="label">${esc(item.t)}</span>${item.link ? `<span class="hasl" title="Hat einen Link">${LINK_SVG}</span>` : ""}${tag}${item.s ? `<span class="sub">${esc(item.s)}</span>` : ""}${c ? `<span class="who">${whoLine(c)}</span>` : ""}</span>
       </button>
       ${item.link ? `<a class="golink tasklink" href="${esc(item.link)}" target="_blank" rel="noopener noreferrer" title="${esc(item.link)}">${LINK_SVG}Link öffnen</a>` : ""}
       ${checkinsOn() && /check-?ins?\b/i.test(item.t) ? `<button class="golink" data-goview="erstattung" title="Check-ins öffnen">Check-ins ›</button>` : ""}
-      ${item.optional ? `<button class="skip" data-skip="${esc(item.id)}" aria-pressed="${na}" ${na ? 'aria-label="Entfällt rückgängig machen"' : ""}>${na ? "rückgängig" : "entfällt"}</button>` : ""}
+      ${item.optional ? `<button class="skip" data-skip="${esc(item.id)}" aria-pressed="${na}" ${na ? 'aria-label="Entfällt rückgängig machen"' : ""}>${na ? "rückgängig" : "entfällt"}</button>` : ""}${fold}${subHtml}
     </li>`;
   }
 
@@ -3588,6 +3625,7 @@ export function mount(container, opts = {}) {
       const t = an.anc === "t" ? { from: p.from, to: p.to } : phaseTimes(an, S2, E2, p, U), d = toMin(t.from) - toMin(p.from);
       const items = p.items.map(i => {
         const x = { ...clone(i), id: mirrorId(i.id) };
+        if (i.sub) x.sub = i.sub.map(u => ({ id: mirrorId(u.id), t: u.t }));
         if (i.remind) x.remind = relAnc(i.ra) ? pointTime(pointAnchor(i.ra, i.rm, i.remind, plan[k]), S2, E2, i.remind, U) : i.ra === "t" || an.anc === "t" ? i.remind : fmtMin(clampDay(toMin(i.remind) + d));
         return x;
       });
@@ -3747,7 +3785,7 @@ export function mount(container, opts = {}) {
         const rem = i.remind ? `<span class="badge rem">${BELL_SVG}${esc(ia ? pointLabel(ia) : (moves ? "ca. " : "") + (i.remind === m.we.remind[i.id] ? i.remind : `${i.remind} / ${m.we.remind[i.id]}`))}${i.remindAlways ? " · immer" : ""}</span>` : "";
         return `<li data-id="${esc(i.id)}"${state.edNew === i.id ? ' class="new"' : ""}><span class="grip" data-grip="1" aria-hidden="true" title="Ziehen zum Sortieren">⋮⋮</span>
           <button class="edtxt${i.important ? " imp" : ""}" data-editem="${esc(i.id)}">${esc(i.t)}${i.link ? ` <span class="edlink" title="${esc(i.link)}">${LINK_SVG}${esc(linkHost(i.link))}</span>` : ""}${i.s ? `<small>${esc(i.s)}</small>` : ""}</button>
-          ${i.optional ? '<span class="badge">darf entfallen</span>' : ""}${rem}</li>`;
+          ${i.sub ? `<span class="badge" title="${esc(i.sub.map(u => u.t).join(" · "))}">${i.sub.length} Punkte</span>` : ""}${i.optional ? '<span class="badge">darf entfallen</span>' : ""}${rem}</li>`;
       }).join("");
       const add = state.edAdd === p.id
         ? `<form class="edadd" data-addto="${esc(p.id)}"><label for="ed-new">Neue Aufgabe</label><input class="in" id="ed-new" maxlength="200" autocomplete="off" placeholder="Text eingeben, Enter"><button class="btn primary" type="submit">Hinzufügen</button><button class="btn ghost" type="button" data-edaddclose="1">Fertig</button></form>`
@@ -3789,6 +3827,7 @@ export function mount(container, opts = {}) {
         ${fld("Aufgabe", `<input class="in" id="ep-t" maxlength="200" value="${esc(i.t)}" required>`)}
         ${fld("Hinweis (optional)", `<input class="in" id="ep-s" maxlength="300" value="${esc(i.s || "")}">`)}
         ${fld("Link (optional) – z. B. Datei in OneDrive oder Google Drive", `<input class="in" id="ep-link" type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="1000" placeholder="https://…" value="${esc(i.link || "")}">`)}
+        ${fld("Unterpunkte (optional) – ein Punkt pro Zeile", `<textarea class="in" id="ep-subs" rows="${Math.min(8, Math.max(3, (i.sub || []).length + 1))}" maxlength="2400" placeholder="z. B.&#10;Halle&#10;Umkleiden&#10;Lounge">${esc((i.sub || []).map(u => u.t).join("\n"))}</textarea>`)}
         ${fld("Abschnitt", `<select class="in" id="ep-phase">${m.plan[key].phases.map(p => `<option value="${esc(p.id)}"${p.id === f.phase.id ? " selected" : ""}>${esc(p.from)} ${esc(p.title)}</option>`).join("")}</select>`)}
         <div class="checks"><label><input type="checkbox" id="ep-imp" ${i.important ? "checked" : ""}> Wichtig (rot)</label><label><input type="checkbox" id="ep-opt" ${i.optional ? "checked" : ""}> Darf entfallen</label></div>
         <fieldset class="remfs"><legend>Erinnerung als Popup</legend>
@@ -3881,6 +3920,11 @@ export function mount(container, opts = {}) {
         const i = f.item;
         i.t = t; i.s = v("ep-s").trim(); i.important = c("ep-imp"); i.optional = c("ep-opt");
         if (link) i.link = link; else delete i.link;
+        // Unterpunkte: gleicher Text behält seine ID (und damit heutige Haken), neue Zeilen bekommen eine neue.
+        const lines = v("ep-subs").split("\n").map(x => x.replace(/\s+/g, " ").trim().slice(0, 120)).filter(Boolean).slice(0, 20);
+        const pool = [...(i.sub || [])];
+        const sub = lines.map(tx => { const k = pool.findIndex(u => u.t === tx); return k >= 0 ? pool.splice(k, 1)[0] : { id: newId("u"), t: tx }; });
+        if (sub.length) i.sub = sub; else delete i.sub;
         delete i.ra; delete i.rm;
         if (rem) {
           i.remind = TIME_RE.test(rwk) ? rwk : m.plan[key].start; m.we.remind[i.id] = TIME_RE.test(rwe) ? rwe : i.remind;
@@ -4502,6 +4546,8 @@ export function mount(container, opts = {}) {
     if (t.dataset.date) { const sh = t.dataset.shift; if (state.view === "monat") state.backTo = "monat"; goDate(t.dataset.date); state.view = "schicht"; state.shiftSel = sh; render(); return; }
     if (t.dataset.backto) { const to = state.backTo; state.backTo = null; setView(to || "schicht"); return; }
     const stamp = (s) => ({ s, by: actorId(), at: new Date().toISOString() });
+    if (t.dataset.subfold) { const id = t.dataset.subfold; state.subToggle.has(id) ? state.subToggle.delete(id) : state.subToggle.add(id); render(); return; }
+    if (t.dataset.subid) return toggleSub(t.dataset.subof, t.dataset.subid, stamp("done"));
     if (t.dataset.id) { const c = state.checks[t.dataset.id]; if (c && c.s === "na") return; setCheck(t.dataset.id, c && c.s === "done" ? null : stamp("done")); }
     else if (t.dataset.skip) { const c = state.checks[t.dataset.skip]; setCheck(t.dataset.skip, c && c.s === "na" ? null : stamp("na")); }
   });
