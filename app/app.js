@@ -3826,8 +3826,28 @@ export function mount(container, opts = {}) {
   // Rücktaste in leerer Zeile löscht sie. Die Zeilen leben in state.edPop.subs (keine ids → nicht in den Entwürfen).
   function subEditor(pop, i) {
     if (!pop.subs) pop.subs = (i.sub || []).map(u => ({ id: u.id, t: u.t }));
-    const rows = pop.subs.map((u, n) => `<div class="subrow"><span class="box" aria-hidden="true"></span><input class="in" data-subi="${n}" value="${esc(u.t)}" maxlength="120" placeholder="Unterpunkt" aria-label="Unterpunkt ${n + 1}" autocomplete="off"><button type="button" class="subx" data-subdel="${n}" aria-label="Unterpunkt entfernen">×</button></div>`).join("");
+    const rows = pop.subs.map((u, n) => `<div class="subrow" data-subrow="${n}"><span class="grip" data-subgrip="${n}" aria-hidden="true" title="Ziehen zum Sortieren">⋮⋮</span><span class="box" aria-hidden="true"></span><input class="in" data-subi="${n}" value="${esc(u.t)}" maxlength="120" placeholder="Unterpunkt" aria-label="Unterpunkt ${n + 1}" autocomplete="off"><button type="button" class="subx" data-subdel="${n}" aria-label="Unterpunkt entfernen">×</button></div>`).join("");
     return `<div class="fld"><span>Unterpunkte (optional)</span><div class="subed">${rows}<button type="button" class="addrow" data-subadd="1">+ Unterpunkt</button></div></div>`;
+  }
+  // Unterpunkte sortieren: Zeile am Griff ziehen (Pointer-Events auf Dokument-Ebene, wie startSort), beim Loslassen
+  // die neue Reihenfolge in state.edPop.subs übernehmen.
+  function startSubSort(e, grip) {
+    const row = grip.closest(".subrow"), box = row && row.parentElement; if (!row || !box || !state.edPop || !state.edPop.subs) return;
+    e.preventDefault(); blurActive(); row.classList.add("dragging");
+    const doc = grip.ownerDocument || document;
+    const move = (ev) => {
+      const sibs = [...box.querySelectorAll(".subrow")].filter(x => x !== row);
+      const after = sibs.find(x => { const b = x.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2; });
+      if (after) { if (row.nextElementSibling !== after) box.insertBefore(row, after); }
+      else { const last = sibs[sibs.length - 1]; if (last && last.nextElementSibling !== row) last.after(row); }
+    };
+    const up = () => {
+      doc.removeEventListener("pointermove", move); doc.removeEventListener("pointerup", up); doc.removeEventListener("pointercancel", up);
+      const order = [...box.querySelectorAll(".subrow")].map(x => +x.dataset.subrow), L = state.edPop && state.edPop.subs;
+      if (L && order.length === L.length) state.edPop.subs = order.map(i => L[i]);
+      render();
+    };
+    doc.addEventListener("pointermove", move); doc.addEventListener("pointerup", up); doc.addEventListener("pointercancel", up);
   }
   function focusSub(n) { const el = main.querySelector(`[data-subi="${n}"]`); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
   function renderEdPop(m) {
@@ -4569,6 +4589,7 @@ export function mount(container, opts = {}) {
   });
   main.addEventListener("pointerdown", (e) => {
     const sp = e.target.closest && e.target.closest("[data-split]"); if (sp && e.button === 0) return startDrag(e, sp);
+    const sg = e.target.closest && e.target.closest("[data-subgrip]"); if (sg && e.button === 0) return startSubSort(e, sg);
     const gr = e.target.closest && e.target.closest("[data-grip]"); if (gr && e.button === 0 && isUnlocked()) startSort(e, gr);
   });
   main.addEventListener("dblclick", (e) => {
@@ -4581,6 +4602,11 @@ export function mount(container, opts = {}) {
     if (si != null && state.edPop && state.edPop.subs) {
       const n = +si, L = state.edPop.subs;
       if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (L.length < 20) { L.splice(n + 1, 0, { id: null, t: "" }); blurActive(); render(); focusSub(n + 1); } return; }
+      if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+        e.preventDefault(); const to = n + (e.key === "ArrowUp" ? -1 : 1);
+        if (to >= 0 && to < L.length) { [L[n], L[to]] = [L[to], L[n]]; blurActive(); render(); focusSub(to); }
+        return;
+      }
       if (e.key === "Backspace" && e.target.value === "" && L.length) { e.preventDefault(); L.splice(n, 1); blurActive(); render(); focusSub(Math.max(0, n - 1)); return; }
       return;
     }

@@ -1022,3 +1022,6 @@ li.na .check > .who { color: var(--na) }
 .edtxt .edsubs { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px }
 .edtxt .edsubs span { font-size: 12.5px; font-weight: 500; color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); border-radius: 99px; padding: 0 8px }
 .edphase.mirror { background: var(--surface) ; border-style: dashed }
+.subrow .grip { width: 22px; height: 32px; color: var(--muted) }
+.subrow.dragging { opacity: .7 }
+.subrow.dragging .in { box-shadow: 0 4px 14px rgba(0,0,0,.15) }

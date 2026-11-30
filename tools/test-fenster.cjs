@@ -150,6 +150,12 @@ srv.listen(0, async () => {
   await q(p, '[data-subi="1"]').pressSequentially("Lounge"); await q(p, '[data-subi="1"]').press("Enter"); await step();
   await q(p, '[data-subi="2"]').press("Backspace"); await step();
   const rowsOk = await q(p, "[data-subi]").count() === 2 && await q(p, "#edpop").count() === 1;
+  // Sortieren (ab 1.28.11): Alt+↑ und Ziehen am Griff
+  await q(p, '[data-subi="1"]').press("Alt+ArrowUp"); await step();
+  const altOk = await q(p, '[data-subi="0"]').inputValue() === "Lounge";
+  { const g = await q(p, '[data-subgrip="0"]').boundingBox(), t = await q(p, '[data-subi="1"]').boundingBox();
+    await p.mouse.move(g.x + g.width / 2, g.y + g.height / 2); await p.mouse.down(); await p.mouse.move(g.x + 5, t.y + t.height - 2, { steps: 6 }); await p.mouse.up(); await step(); }
+  check(altOk && await q(p, '[data-subi="0"]').inputValue() === "Halle" && await q(p, '[data-subi="1"]').inputValue() === "Lounge", "Editor: Unterpunkte sortieren (Alt+↑, Ziehen am Griff)");
   await q(p, "#edpop button[type=submit]").click(); await step(300);
   const su1 = await subOf();
   await q(p, "[data-editem]").first().click(); await step(); await q(p, '[data-subdel="0"]').click(); await step(); await q(p, "[data-subadd]").click(); await q(p, '[data-subi="1"]').pressSequentially("Außen"); await q(p, "#edpop button[type=submit]").click(); await step(300);

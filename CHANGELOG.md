@@ -2,6 +2,9 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.11 – 30.11.2026
+- Unterpunkte lassen sich sortieren: am Griff ⋮⋮ ziehen oder in der Zeile Alt + ↑/↓.
+
 ## 1.28.10 – 30.11.2026
 - Aufgaben-Plan: Abschnitte „in beiden Schichten“ lassen sich in beiden Schichten direkt bearbeiten (aufklappen, Aufgaben anlegen und ändern, Abschnitt bearbeiten) – kein Sprung mehr in die andere Schicht.
 - Unterpunkte anlegen: eine Zeile je Punkt mit × zum Entfernen. Enter legt die nächste Zeile an, Rücktaste in einer leeren Zeile entfernt sie. Im Plan stehen die Punkte sichtbar unter der Aufgabe.
