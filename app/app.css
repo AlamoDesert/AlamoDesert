@@ -958,3 +958,8 @@ header.top.otherday .datelink { color: var(--other); font-weight: 700 }
 @keyframes rzwave { 0%, 60%, 100% { transform: rotate(0) } 10%, 30% { transform: rotate(14deg) } 20%, 40% { transform: rotate(-8deg) } 50% { transform: rotate(10deg) } }
 @media (prefers-reduced-motion: reduce) { .byeic svg { animation: none } }
 .byeic { color: var(--logo) }
+
+/* 1.28.0 Links an Aufgaben */
+.tasklink { display: inline-flex; align-items: center; gap: 5px; text-decoration: none; white-space: nowrap }
+.tasklink svg, .edlink svg { width: 13px; height: 13px; flex: none }
+.edlink { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-size: 12px; font-weight: 600; color: var(--accent); vertical-align: 1px }

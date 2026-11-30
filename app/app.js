@@ -475,6 +475,7 @@ export function mount(container, opts = {}) {
   const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
   const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
   const CHECK_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3L13 4.5"/></svg>';
+  const LINK_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h4v4M13 3 7.5 8.5M12 9.5V13H3V4h3.5"/></svg>';
   const LOOP_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5.5A5.5 5.5 0 0 0 3.2 4.6M3 10.5a5.5 5.5 0 0 0 9.8.9"/><path d="M3 1.8v3h3M13 14.2v-3h-3"/></svg>';
 
   // ---------- Plan prüfen (Daten aus der DB sind unvertrauenswürdig) ----------
@@ -496,6 +497,16 @@ export function mount(container, opts = {}) {
 
   // Gespeicherter Bezug eines Zeitpunkts (s = nach Beginn, e = vor Schluss, t = feste Uhrzeit); ungültig → abgeleitet.
   const ancOf = (anc, m, ka, km) => anc === "t" ? { [ka]: "t" } : relAnc(anc) && offOk(m) ? { [ka]: anc, [km]: m } : {};
+  // Link an einer Aufgabe (ab 1.28): nur Web-Adressen (https/http), z. B. OneDrive, Google Drive, SharePoint.
+  const LINK_RE = /^https?:\/\/[^\s<>"]{3,}$/i;
+  const linkOk = (u) => typeof u === "string" && u.trim().length <= 1000 && LINK_RE.test(u.trim());
+  function normLink(raw) {
+    const u = String(raw || "").trim();
+    if (!u) return "";
+    const full = /^[a-z][a-z0-9+.-]*:/i.test(u) ? u : "https://" + u.replace(/^\/+/, "");
+    return linkOk(full) ? full : null;
+  }
+  const linkHost = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
   function normalizePlan(raw) {
     if (!raw || typeof raw !== "object") return null;
     const out = { always: {} };
@@ -510,7 +521,7 @@ export function mount(container, opts = {}) {
           const t = str(i.t, 200).trim();
           if (!t) return null;
           seen.add(i.id);
-          return { id: i.id, t, s: str(i.s, 300), important: i.important === true, optional: i.optional === true, ...(TIME_RE.test(i.remind) ? { remind: i.remind, ...(i.remindAlways === true ? { remindAlways: true } : {}), ...ancOf(i.ra, i.rm, "ra", "rm") } : {}) };
+          return { id: i.id, t, s: str(i.s, 300), important: i.important === true, optional: i.optional === true, ...(linkOk(i.link) ? { link: i.link.trim() } : {}), ...(TIME_RE.test(i.remind) ? { remind: i.remind, ...(i.remindAlways === true ? { remindAlways: true } : {}), ...ancOf(i.ra, i.rm, "ra", "rm") } : {}) };
         }).filter(Boolean);
         const an = p.anc === "t" ? { anc: "t" } : ANC.includes(p.anc) && offOk(p.a) && offOk(p.b) && p.a !== p.b ? { anc: p.anc, a: p.a, b: p.b } : {};
         return { id: ID_RE.test(p.id) ? p.id : newId("p"), title: str(p.title, 60).trim() || "Abschnitt", from: p.from, to: p.to, hint: str(p.hint, 80), ...an, ...(p.off === true ? { off: true } : {}), items };
@@ -1421,6 +1432,7 @@ export function mount(container, opts = {}) {
         <span class="box">${na ? "" : CHECK_SVG}</span>
         <span class="txt"><span class="label">${esc(item.t)}</span>${tag}${item.s ? `<span class="sub">${esc(item.s)}</span>` : ""}${c ? `<span class="who">${whoLine(c)}</span>` : ""}</span>
       </button>
+      ${item.link ? `<a class="golink tasklink" href="${esc(item.link)}" target="_blank" rel="noopener noreferrer" title="${esc(item.link)}">${LINK_SVG}Öffnen</a>` : ""}
       ${checkinsOn() && /check-?ins?\b/i.test(item.t) ? `<button class="golink" data-goview="erstattung" title="Check-ins öffnen">Check-ins ›</button>` : ""}
       ${item.optional ? `<button class="skip" data-skip="${esc(item.id)}" aria-pressed="${na}" ${na ? 'aria-label="Entfällt rückgängig machen"' : ""}>${na ? "rückgängig" : "entfällt"}</button>` : ""}
     </li>`;
@@ -3686,7 +3698,7 @@ export function mount(container, opts = {}) {
         const ia = relAnc(i.ra) ? pointAnchor(i.ra, i.rm, i.remind, s) : null, moves = !ia && i.ra !== "t" && pan.anc !== "t";
         const rem = i.remind ? `<span class="badge rem">${BELL_SVG}${esc(ia ? pointLabel(ia) : (moves ? "ca. " : "") + (i.remind === m.we.remind[i.id] ? i.remind : `${i.remind} / ${m.we.remind[i.id]}`))}${i.remindAlways ? " · immer" : ""}</span>` : "";
         return `<li data-id="${esc(i.id)}"${state.edNew === i.id ? ' class="new"' : ""}><span class="grip" data-grip="1" aria-hidden="true" title="Ziehen zum Sortieren">⋮⋮</span>
-          <button class="edtxt${i.important ? " imp" : ""}" data-editem="${esc(i.id)}">${esc(i.t)}${i.s ? `<small>${esc(i.s)}</small>` : ""}</button>
+          <button class="edtxt${i.important ? " imp" : ""}" data-editem="${esc(i.id)}">${esc(i.t)}${i.link ? ` <span class="edlink" title="${esc(i.link)}">${LINK_SVG}${esc(linkHost(i.link))}</span>` : ""}${i.s ? `<small>${esc(i.s)}</small>` : ""}</button>
           ${i.optional ? '<span class="badge">darf entfallen</span>' : ""}${rem}</li>`;
       }).join("");
       const add = state.edAdd === p.id
@@ -3727,6 +3739,7 @@ export function mount(container, opts = {}) {
       return frame("Aufgabe bearbeiten", `
         ${fld("Aufgabe", `<input class="in" id="ep-t" maxlength="200" value="${esc(i.t)}" required>`)}
         ${fld("Hinweis (optional)", `<input class="in" id="ep-s" maxlength="300" value="${esc(i.s || "")}">`)}
+        ${fld("Link (optional) – z. B. Datei in OneDrive oder Google Drive", `<input class="in" id="ep-link" type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="1000" placeholder="https://…" value="${esc(i.link || "")}">`)}
         ${fld("Abschnitt", `<select class="in" id="ep-phase">${m.plan[key].phases.map(p => `<option value="${esc(p.id)}"${p.id === f.phase.id ? " selected" : ""}>${esc(p.from)} ${esc(p.title)}</option>`).join("")}</select>`)}
         <div class="checks"><label><input type="checkbox" id="ep-imp" ${i.important ? "checked" : ""}> Wichtig (rot)</label><label><input type="checkbox" id="ep-opt" ${i.optional ? "checked" : ""}> Darf entfallen</label></div>
         <fieldset class="remfs"><legend>Erinnerung als Popup</legend>
@@ -3804,6 +3817,8 @@ export function mount(container, opts = {}) {
     let ok = true, moved = null;
     if (pop.type === "item") {
       if (!t) return err("Bitte einen Text eingeben.");
+      const link = normLink(v("ep-link"));
+      if (link === null) return err("Der Link muss eine Web-Adresse sein (https://…).");
       const rem = c("ep-rem"), rwk = tv("ep-remwk"), rwe = tv("ep-remwe"), r = readPoint("ep-r");
       if (rem && r.rel && !offOk(r.m)) return err("Bitte die Minuten als Zahl angeben (0 bis 900).");
       if (rem && !r.rel && (!TIME_RE.test(rwk) || !TIME_RE.test(rwe))) return err("Bitte beide Erinnerungszeiten angeben.");
@@ -3811,6 +3826,7 @@ export function mount(container, opts = {}) {
         const f = findItem(m, key, pop.id); if (!f) return false;
         const i = f.item;
         i.t = t; i.s = v("ep-s").trim(); i.important = c("ep-imp"); i.optional = c("ep-opt");
+        if (link) i.link = link; else delete i.link;
         delete i.ra; delete i.rm;
         if (rem) {
           i.remind = TIME_RE.test(rwk) ? rwk : m.plan[key].start; m.we.remind[i.id] = TIME_RE.test(rwe) ? rwe : i.remind;

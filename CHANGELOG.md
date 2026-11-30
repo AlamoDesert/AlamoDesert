@@ -2,6 +2,9 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.0 – 30.11.2026
+- Aufgaben können einen Link tragen (Verwaltung › Aufgaben-Plan › Aufgabe › „Link (optional)“), z. B. zu einer Datei in OneDrive oder Google Drive. Im Fahrplan steht dann rechts an der Aufgabe „Öffnen“; der Link öffnet im Browser. Nur Web-Adressen (https://…); fehlt „https://“, wird es ergänzt.
+
 ## 1.27.11 – 25.11.2026
 - Winkende Hand auf dem Feierabend-Bildschirm in der Logo-Farbe (Graublau).
 

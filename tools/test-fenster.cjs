@@ -124,6 +124,14 @@ srv.listen(0, async () => {
   const ri = await p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")).master.plan.frueh.phases.flatMap(x => x.items).find(i => i.ra === "u"));
   check(ri && ri.rm === 0 && await q(p, ".badge.rem").filter({ hasText: "zum Sonnenuntergang" }).count() >= 1, "Editor: Erinnerung zum Sonnenuntergang");
 
+  // Link an einer Aufgabe (ab 1.28): ungültig → Fehler, ohne https:// wird ergänzt, im Plan als Zeichen sichtbar
+  await q(p, "[data-editem]").first().click(); await step();
+  await q(p, "#ep-link").fill("javascript:alert(1)"); await q(p, "#edpop button[type=submit]").click(); await step(200);
+  const linkErr = (await q(p, "#ep-err, .perr").first().innerText().catch(() => "")).includes("Web-Adresse");
+  await q(p, "#ep-link").fill("drive.google.com/file/d/test"); await q(p, "#edpop button[type=submit]").click(); await step(300);
+  const li = await p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")).master.plan.frueh.phases.flatMap(x => x.items).find(i => i.link));
+  check(linkErr && li && li.link === "https://drive.google.com/file/d/test" && await q(p, ".edlink").count() >= 1, "Editor: Link an Aufgabe speichern (nur Web-Adressen)");
+
   // Abschnitt in die andere Schicht verschieben (und zurück), Abschnitt ausblenden
   const master = () => p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")).master.plan);
   await q(p, '[data-edphase="orga"]').click(); await step(); await q(p, "#ep-shift").selectOption("spaet"); await q(p, "#ep-t").press("Enter"); await step(300);
