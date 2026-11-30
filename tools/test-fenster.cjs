@@ -197,6 +197,16 @@ srv.listen(0, async () => {
     await q(p, "[data-ednewalways]").click(); await step();
     check(al.length > rh && await q(p, ".edalways .edlist > li").count() === rh && await q(p, "select#ep-kind").count() === 0 && await q(p, "#ep-every").isVisible(), "Editor: nur regelmäßige Erinnerungen, ohne Art-Auswahl");
     await q(p, "[data-epcancel], #edpop .btn.ghost").first().click(); await step(); }
+  // Regelmäßige Erinnerung in beiden Schichten (ab 1.28.13): Kopie in der Spät-Vorlage, im Spät-Editor direkt bearbeitbar
+  { const rid = (await master()).always.frueh.find(a => a.kind === "rhythm").id;
+    await q(p, `[data-edalways="${rid}"]`).click(); await step(); await q(p, "#ep-ashift").selectOption("both"); await q(p, "#edpop button[type=submit]").click(); await step(300);
+    const cfg = await p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")));
+    const okCopy = cfg.master.plan.always.frueh.find(a => a.id === rid).both === true && cfg.base.always.spaet.some(a => a.mirror === rid && a.id === rid + "__2");
+    await q(p, '[data-edshift="spaet"]').click(); await step();
+    await q(p, `[data-edalways="${rid}"][data-edhome="frueh"]`).click(); await step(); await q(p, "#ep-every").fill("45"); await q(p, "#edpop button[type=submit]").click(); await step(300);
+    check(okCopy && await q(p, '[data-edshift="spaet"]').getAttribute("aria-pressed") === "true" && (await master()).always.frueh.find(a => a.id === rid).every === 45, "Regelmäßig: beide Schichten, in der Spätschicht bearbeitbar");
+    await q(p, `[data-edalways="${rid}"][data-edhome="frueh"]`).click(); await step(); await q(p, "#ep-ashift").selectOption("frueh"); await q(p, "#edpop button[type=submit]").click(); await step(300);
+    await q(p, '[data-edshift="frueh"]').click(); await step(); }
 
   // Team: Enter legt an, Feld wird leer
   await q(p, '[data-view="admin"]').click(); await step();

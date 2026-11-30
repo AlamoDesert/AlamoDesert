@@ -1025,3 +1025,4 @@ li.na .check > .who { color: var(--na) }
 .subrow .grip { width: 22px; height: 32px; color: var(--muted) }
 .subrow.dragging { opacity: .7 }
 .subrow.dragging .in { box-shadow: 0 4px 14px rgba(0,0,0,.15) }
+.edlist .badge.both { color: var(--logo); border-color: currentColor; background: none }

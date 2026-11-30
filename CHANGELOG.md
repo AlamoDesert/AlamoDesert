@@ -2,6 +2,9 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.13 – 30.11.2026
+- Regelmäßige Erinnerungen in beiden Schichten: im Fenster unter „Schicht“ „Beide Schichten“ wählen. Jede Schicht hakt selbst ab, Takt und Popup gelten für beide. Bearbeiten geht in beiden Schichten direkt.
+
 ## 1.28.12 – 30.11.2026
 - „Den ganzen Tag“ (Pflicht-Punkte) und „Hinweise“ sind entfernt. Unter „Immer im Blick“ gibt es nur noch regelmäßige Erinnerungen; der Bereich im Aufgaben-Plan heißt jetzt „Regelmäßige Erinnerungen“. Bisherige Pflicht-Punkte und Hinweise bleiben gespeichert, werden aber nicht mehr angezeigt und nicht mehr abgefragt (auch nicht beim Auschecken).
 

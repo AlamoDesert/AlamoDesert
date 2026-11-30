@@ -553,7 +553,7 @@ export function mount(container, opts = {}) {
         const extra = kind === "confirm"
           ? { ...(TIME_RE.test(a.from) ? { from: a.from, ...ancOf(a.fa, a.fm, "fa", "fm") } : {}), ...(TIME_RE.test(a.remind) ? { remind: a.remind, ...(a.remindAlways === true ? { remindAlways: true } : {}), ...ancOf(a.ra, a.rm, "ra", "rm") } : {}) }
           : kind === "rhythm" && a.remindOver === false ? { remindOver: false } : {};
-        return { id: ID_RE.test(a.id) ? a.id : newId("a"), t, s: str(a.s, 200), important: a.important === true, kind, every: kind === "rhythm" ? (every || 60) : 0, ...extra };
+        return { id: ID_RE.test(a.id) ? a.id : newId("a"), t, s: str(a.s, 200), important: a.important === true, kind, every: kind === "rhythm" ? (every || 60) : 0, ...extra, ...(kind === "rhythm" && a.both === true ? { both: true } : {}), ...(ID_RE.test(a.mirror || "") ? { mirror: a.mirror } : {}) };
       }).filter(Boolean);
     }
     return out;
@@ -3634,6 +3634,9 @@ export function mount(container, opts = {}) {
       delete copy.both;
       so.phases.push(copy);
     }
+    // Regelmäßige Erinnerungen „in beiden Schichten“ (ab 1.28.13): Kopie mit eigener ID in der anderen Schicht.
+    const srcA = KEYS.flatMap(k => plan.always[k].filter(a => a.both && !a.mirror).map(a => [k, a]));
+    for (const [k, a] of srcA) { const c = { ...clone(a), id: mirrorId(a.id), mirror: a.id }; delete c.both; plan.always[otherKey(k)].push(c); }
     for (const k of KEYS) plan[k].phases = sortPhases(plan[k].phases);
     return plan;
   }
@@ -3659,7 +3662,7 @@ export function mount(container, opts = {}) {
   function masterFromTemplates() {
     const wk = clone(resolvePlan(dateForWeekday(1), null, true).plan), sat = clone(resolvePlan(dateForWeekday(6), null, true).plan);
     // Kopien von Abschnitten „in beiden Schichten“ entstehen beim Speichern neu – nicht als eigene Abschnitte übernehmen.
-    for (const pl of [wk, sat]) for (const k of KEYS) pl[k].phases = pl[k].phases.filter(p => !p.mirror);
+    for (const pl of [wk, sat]) for (const k of KEYS) { pl[k].phases = pl[k].phases.filter(p => !p.mirror); pl.always[k] = pl.always[k].filter(a => !a.mirror); }
     const we = { phases: {}, remind: {} };
     for (const k of KEYS) {
       we[k] = { start: sat[k].start, end: sat[k].end };
@@ -3741,8 +3744,10 @@ export function mount(container, opts = {}) {
   // Heimat-Schicht eines Abschnitts/einer Aufgabe im Editor: angezeigte Schicht, sonst die andere (Abschnitte „in beiden Schichten“).
   function edHome(m, type, id) {
     const k = state.edShift;
-    if (!id || (type !== "item" && type !== "phase")) return k;
-    const f = type === "item" ? findItem : findPhase, o = otherKey(k);
+    // Eintrag aus der anderen Schicht (gleiche ID kann es in beiden Schichten geben): Heimat steht im Fenster.
+    if (state.edPop && state.edPop.home && state.edPop.id === id && KEYS.includes(state.edPop.home)) return state.edPop.home;
+    if (!id || (type !== "item" && type !== "phase" && type !== "always")) return k;
+    const f = type === "item" ? findItem : type === "always" ? (mm, kk, x) => mm.plan.always[kk].find(a => a.id === x) : findPhase, o = otherKey(k);
     return f(m, k, id) ? k : f(m, o, id) ? o : k;
   }
   function findItem(m, key, id) {
@@ -3808,12 +3813,14 @@ export function mount(container, opts = {}) {
     });
     const phases = s.phases.map(p => ({ from: toMin(p.from), html: phaseCard(p, key) })).concat(mirrors).map((x, i) => [x, i]).sort((a, b) => (a[0].from - b[0].from) || (a[1] - b[1])).map(x => x[0].html).join("");
     const pair = (wk, we) => wk === we ? wk : `${wk} / ${we}`;
-    const always = m.plan.always[key].filter(a => a.kind === "rhythm").map(a => {
+    const alwaysList = m.plan.always[key].filter(a => a.kind === "rhythm").concat(m.plan.always[ok2].filter(a => a.kind === "rhythm" && a.both));
+    const always = alwaysList.map(a => {
+      const own = m.plan.always[key].includes(a);
       const fa = a.from ? pointAnchor(a.fa, a.fm, a.from, s, a.t) : null, ra = a.remind ? pointAnchor(a.ra, a.rm, a.remind, s, a.t) : null;
       const from = a.from ? `<span class="badge">ab ${esc(fa.anc === "t" ? pair(a.from, m.we.afrom[a.id] || a.from) : pointLabel(fa))}</span>` : "";
       const rem = a.remind ? `<span class="badge rem">${BELL_SVG}${esc(ra.anc === "t" ? pair(a.remind, m.we.remind[a.id] || a.remind) : pointLabel(ra))}${a.remindAlways ? " · immer" : ""}</span>`
         : a.kind === "rhythm" && a.remindOver !== false ? `<span class="badge rem">${BELL_SVG}wenn fällig</span>` : "";
-      return `<li data-id="${esc(a.id)}"><span class="grip" data-grip="1" aria-hidden="true" title="Ziehen zum Sortieren">⋮⋮</span><button class="edtxt${a.important ? " imp" : ""}" data-edalways="${esc(a.id)}">${esc(a.t)}</button><span class="badge">${a.kind === "rhythm" ? `alle ${a.every} Min.` : KIND_LABEL[a.kind]}</span>${from}${rem}</li>`;
+      return `<li data-id="${esc(a.id)}"><span class="grip" data-grip="1" aria-hidden="true" title="Ziehen zum Sortieren">⋮⋮</span><button class="edtxt${a.important ? " imp" : ""}" data-edalways="${esc(a.id)}"${own ? "" : ` data-edhome="${ok2}"`}>${esc(a.t)}</button>${a.both ? `<span class="badge both" title="${own ? "Steht auch in der anderen Schicht" : `Angelegt in der ${SHIFT_META[ok2].label}`} – Änderungen gelten für beide">beide Schichten</span>` : ""}<span class="badge">${a.kind === "rhythm" ? `alle ${a.every} Min.` : KIND_LABEL[a.kind]}</span>${from}${rem}</li>`;
     }).join("");
     return `<div class="edtop"><h2>Aufgaben-Plan</h2><div class="seg" role="group" aria-label="Schicht">${seg}</div>
         <button class="btn" data-edshifttimes="1">Schichtzeiten: ${shiftTimes}</button></div>
@@ -3913,6 +3920,7 @@ export function mount(container, opts = {}) {
         ${fld("Aufgabe", `<input class="in" id="ep-t" maxlength="200" value="${esc(a ? a.t : "")}" required>`)}
         ${fld("Hinweis (optional)", `<input class="in" id="ep-s" maxlength="200" value="${esc(a ? a.s || "" : "")}">`)}
         <input type="hidden" id="ep-kind" value="rhythm">
+        ${fld("Schicht", `<select class="in" id="ep-ashift">${KEYS.map(k => `<option value="${k}"${k === key && !(a && a.both) ? " selected" : ""}>${SHIFT_META[k].label}</option>`).join("")}<option value="both"${a && a.both ? " selected" : ""}>Beide Schichten – jede hakt selbst ab</option></select>`)}
         <div id="ep-everyf">${fld("Alle … Minuten", `<input class="in" type="number" id="ep-every" min="5" max="480" step="5" value="${a && a.every ? a.every : 60}">`)}
           <div class="checks"><label><input type="checkbox" id="ep-over" ${a && a.remindOver === false ? "" : "checked"}> Erinnerung als Popup, sobald fällig</label></div></div>
         <div class="checks"><label><input type="checkbox" id="ep-imp" ${a && a.important ? "checked" : ""}> Wichtig (rot)</label></div>`, !!a, "Wirklich löschen?");
@@ -4019,6 +4027,10 @@ export function mount(container, opts = {}) {
         if (from) { a.from = TIME_RE.test(fwk) ? fwk : st; m.we.afrom[a.id] = TIME_RE.test(fwe) ? fwe : a.from; if (fp.rel) { a.fa = fp.anc; a.fm = fp.m; } else a.fa = "t"; }
         if (rem) { a.remind = TIME_RE.test(rwk) ? rwk : st; m.we.remind[a.id] = TIME_RE.test(rwe) ? rwe : a.remind; if (rp.rel) { a.ra = rp.anc; a.rm = rp.m; } else a.ra = "t"; if (c("ep-remalways")) a.remindAlways = true; }
         if (kind === "rhythm" && !c("ep-over")) a.remindOver = false;
+        // Schicht: beide (both) oder in die andere verschieben.
+        const to = v("ep-ashift");
+        if (to === "both") a.both = true; else delete a.both;
+        if (KEYS.includes(to) && to !== key) { m.plan.always[key] = m.plan.always[key].filter(x => x.id !== a.id); m.plan.always[to].push(a); moved = to; }
       });
     }
     if (ok) closeEdPop();
@@ -4454,7 +4466,7 @@ export function mount(container, opts = {}) {
     if (t.dataset.edphase) { state.edPop = { type: "phase", id: t.dataset.edphase }; state.edConfirmDel = false; render(); return; }
     if (t.dataset.ednewphase) { state.edPop = { type: "phase", id: null }; state.edConfirmDel = false; render(); return; }
     if (t.dataset.edshifttimes) { state.edPop = { type: "shift", id: null }; render(); return; }
-    if (t.dataset.edalways) { state.edPop = { type: "always", id: t.dataset.edalways }; state.edConfirmDel = false; render(); return; }
+    if (t.dataset.edalways) { state.edPop = { type: "always", id: t.dataset.edalways, home: t.dataset.edhome || null }; state.edConfirmDel = false; render(); return; }
     if (t.dataset.ednewalways) { state.edPop = { type: "always", id: null }; state.edConfirmDel = false; render(); return; }
     if (t.dataset.epclose) { closeEdPop(); return; }
     if (t.dataset.epdel) { deleteEdPop(); return; }
