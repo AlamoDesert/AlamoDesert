@@ -166,11 +166,11 @@ srv.listen(0, async () => {
 
   // Abschnitt in die andere Schicht verschieben (und zurück), Abschnitt ausblenden
   const master = () => p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")).master.plan);
-  await q(p, '[data-edphase="orga"]').click(); await step(); await q(p, "#ep-shift").selectOption("spaet"); await q(p, "#ep-t").press("Enter"); await step(300);
+  await q(p, '[data-edphase="orga"]').click(); await step(); await q(p, "#ep-shift-spaet").check(); await q(p, "#ep-t").press("Enter"); await step(300);
   let mp = await master();
   const movedOk = mp.spaet.phases.some(x => x.id === "orga") && !mp.frueh.phases.some(x => x.id === "orga") && mp.spaet.phases.find(x => x.id === "orga").items.length === 2;
   await q(p, '[data-edshift="spaet"]').click(); await step();
-  await q(p, '[data-edphase="orga"]').click(); await step(); await q(p, "#ep-shift").selectOption("frueh"); await q(p, "#ep-t").press("Enter"); await step(300);
+  await q(p, '[data-edphase="orga"]').click(); await step(); await q(p, "#ep-shift-frueh").check(); await q(p, "#ep-t").press("Enter"); await step(300);
   mp = await master();
   check(movedOk && mp.frueh.phases.some(x => x.id === "orga") && !mp.spaet.phases.some(x => x.id === "orga"), "Editor: Abschnitt Früh → Spät und zurück, Aufgaben bleiben");
   await q(p, '[data-edphase="plaetze"]').click(); await step(); await q(p, "#ep-off").check(); await q(p, "#ep-t").press("Enter"); await step(300);
@@ -178,7 +178,7 @@ srv.listen(0, async () => {
   check(mp.spaet.phases.find(x => x.id === "plaetze").off === true && await q(p, ".edphase.off").count() === 1, "Editor: Abschnitt ausgeblendet (bleibt im Plan)");
   await q(p, '[data-edshift="frueh"]').click(); await step();
   // Beide Schichten (ab 1.28.6): einmal im Plan, Kopie mit eigenen IDs in der anderen Schicht, Spät-Editor zeigt Verweis
-  await q(p, '[data-edphase="orga"]').click(); await step(); await q(p, "#ep-shift").selectOption("both"); await q(p, "#ep-t").press("Enter"); await step(300);
+  await q(p, '[data-edphase="orga"]').click(); await step(); await q(p, "#ep-shift-both").check(); await q(p, "#ep-t").press("Enter"); await step(300);
   { const cfg = await p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")));
     const o = cfg.master.plan.frueh.phases.find(x => x.id === "orga"), cp = cfg.base.spaet.phases.find(x => x.mirror === "orga");
     check(o && o.both === true && !cfg.master.plan.spaet.phases.some(x => x.mirror) && cp && cp.id === "orga__2" && cp.items.length === o.items.length && cp.items.every(i => i.id.endsWith("__2")) && cfg.weekday["6"].spaet.phases.some(x => x.mirror === "orga"), "Beide Schichten: Kopie mit eigenen IDs in der Spät-Vorlage (Mo–Fr und Sa+So)"); }
@@ -190,7 +190,15 @@ srv.listen(0, async () => {
   await q(p, '.edphase.mirror [data-edopen="orga"]').click(); await step(); await q(p, '.edphase.mirror [data-edadd="orga"]').click(); await q(p, "#ed-new").fill("Aus Spät angelegt"); await q(p, "#ed-new").press("Enter"); await step(300);
   check((await master()).frueh.phases.find(x => x.id === "orga").items.some(i => i.t === "Aus Spät angelegt"), "Beide Schichten: Aufgabe in der Spätschicht anlegen");
   await q(p, '[data-edshift="frueh"]').click(); await step();
-  await q(p, '[data-edphase="orga"]').click(); await step(); await q(p, "#ep-shift").selectOption("frueh"); await q(p, "#ep-t").press("Enter"); await step(300);
+  // „Gilt für“ (ab 1.28.15): Aufgabe nur in der Spätschicht
+  { const it = (await master()).frueh.phases.find(x => x.id === "orga").items.find(i => i.t === "Aus Spät angelegt");
+    await q(p, '[data-edopen="orga"]').count() && !(await q(p, `[data-editem="${it.id}"]`).count()) && await q(p, '[data-edopen="orga"]').first().click(); await step();
+    await q(p, `[data-editem="${it.id}"]`).click(); await step();
+    await q(p, "#ep-only-spaet").check(); await q(p, "#edpop button[type=submit]").click(); await step(300);
+    const cfg = await p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")));
+    const fr = cfg.base.frueh.phases.find(x => x.id === "orga"), sp = cfg.base.spaet.phases.find(x => x.mirror === "orga");
+    check(cfg.master.plan.frueh.phases.find(x => x.id === "orga").items.find(i => i.id === it.id).only === "spaet" && !fr.items.some(i => i.id === it.id) && sp.items.some(i => i.id === it.id + "__2") && await q(p, ".edlist .sk.spaet").count() >= 1, "Gilt für: Aufgabe nur in der Spätschicht"); }
+  await q(p, '[data-edphase="orga"]').click(); await step(); await q(p, "#ep-shift-frueh").check(); await q(p, "#ep-t").press("Enter"); await step(300);
   check(!(await p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")).base.spaet.phases.some(x => x.mirror))), "Beide Schichten: zurück auf eine Schicht entfernt die Kopie");
   // Ab 1.28.12 nur regelmäßige Erinnerungen unter „Immer im Blick“; Pflicht/Hinweis bleiben gespeichert, aber unsichtbar
   { const al = (await master()).always.frueh, rh = al.filter(a => a.kind === "rhythm").length;
@@ -199,13 +207,13 @@ srv.listen(0, async () => {
     await q(p, "[data-epcancel], #edpop .btn.ghost").first().click(); await step(); }
   // Regelmäßige Erinnerung in beiden Schichten (ab 1.28.13): Kopie in der Spät-Vorlage, im Spät-Editor direkt bearbeitbar
   { const rid = (await master()).always.frueh.find(a => a.kind === "rhythm").id;
-    await q(p, `[data-edalways="${rid}"]`).click(); await step(); await q(p, "#ep-ashift").selectOption("both"); await q(p, "#edpop button[type=submit]").click(); await step(300);
+    await q(p, `[data-edalways="${rid}"]`).click(); await step(); await q(p, "#ep-ashift-both").check(); await q(p, "#edpop button[type=submit]").click(); await step(300);
     const cfg = await p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")));
     const okCopy = cfg.master.plan.always.frueh.find(a => a.id === rid).both === true && cfg.base.always.spaet.some(a => a.mirror === rid && a.id === rid + "__2");
     await q(p, '[data-edshift="spaet"]').click(); await step();
     await q(p, `[data-edalways="${rid}"][data-edhome="frueh"]`).click(); await step(); await q(p, "#ep-every").fill("45"); await q(p, "#edpop button[type=submit]").click(); await step(300);
     check(okCopy && await q(p, '[data-edshift="spaet"]').getAttribute("aria-pressed") === "true" && (await master()).always.frueh.find(a => a.id === rid).every === 45, "Regelmäßig: beide Schichten, in der Spätschicht bearbeitbar");
-    await q(p, `[data-edalways="${rid}"][data-edhome="frueh"]`).click(); await step(); await q(p, "#ep-ashift").selectOption("frueh"); await q(p, "#edpop button[type=submit]").click(); await step(300);
+    await q(p, `[data-edalways="${rid}"][data-edhome="frueh"]`).click(); await step(); await q(p, "#ep-ashift-frueh").check(); await q(p, "#edpop button[type=submit]").click(); await step(300);
     await q(p, '[data-edshift="frueh"]').click(); await step(); }
 
   // Team: Enter legt an, Feld wird leer

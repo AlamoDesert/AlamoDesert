@@ -2,6 +2,10 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.15 – 30.11.2026
+- „Gilt für“: In Abschnitten für beide Schichten lässt sich jede Aufgabe auf „Nur Früh“ oder „Nur Spät“ stellen. Jede Schicht sieht im Fahrplan nur ihre Punkte; Zähler und Auschecken zählen nur diese. Im Plan zeigt eine Marke „nur Früh/Spät“, wer was macht.
+- Einheitlichere Bedienung: „Schicht“ im Abschnitt- und Erinnerungs-Fenster ist jetzt ein Umschalter (Früh / Spät / Beide Schichten) wie „Gilt für“ und der Früh/Spät-Umschalter im Fahrplan. „Beide Schichten“ sieht in Listen und Abschnitts-Köpfen gleich aus.
+
 ## 1.28.14 – 30.11.2026
 - Abhaken fühlt sich überall gleich an: Ein Tipp auf eine Erinnerung rechts hakt sie ab, wie bei den Aufgaben (eigene Erinnerungen, Aufgaben mit Uhrzeit, Rundgänge). Ändern (Stift), Löschen (×) und „Zur Aufgabe“ (Pfeil) sind kleine Zeichen daneben. Im Auschecken-Fenster hakt ebenfalls die ganze Zeile ab.
 

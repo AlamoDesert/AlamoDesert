@@ -527,7 +527,7 @@ export function mount(container, opts = {}) {
             const ut = str(u.t, 120).trim(); if (!ut) return null;
             seen.add(u.id); return { id: u.id, t: ut };
           }).filter(Boolean);
-          return { id: i.id, t, s: str(i.s, 300), important: i.important === true, optional: i.optional === true, ...(sub.length ? { sub } : {}), ...(linkOk(i.link) ? { link: i.link.trim() } : {}), ...(TIME_RE.test(i.remind) ? { remind: i.remind, ...(i.remindAlways === true ? { remindAlways: true } : {}), ...ancOf(i.ra, i.rm, "ra", "rm") } : {}) };
+          return { id: i.id, t, s: str(i.s, 300), important: i.important === true, optional: i.optional === true, ...(sub.length ? { sub } : {}), ...(KEYS.includes(i.only) ? { only: i.only } : {}), ...(linkOk(i.link) ? { link: i.link.trim() } : {}), ...(TIME_RE.test(i.remind) ? { remind: i.remind, ...(i.remindAlways === true ? { remindAlways: true } : {}), ...ancOf(i.ra, i.rm, "ra", "rm") } : {}) };
         }).filter(Boolean);
         // anc „m“ (ab 1.28.5): von und bis mit eigenem Bezug (aa/ba = s/e/u). Ältere Versionen kennen „m“ nicht und leiten aus from/to ab.
         const an = p.anc === "t" ? { anc: "t" } : p.anc === "m" && relAnc(p.aa) && relAnc(p.ba) && p.aa !== p.ba && offOk(p.a) && offOk(p.b) ? { anc: "m", aa: p.aa, a: p.a, ba: p.ba, b: p.b }
@@ -3624,13 +3624,16 @@ export function mount(container, opts = {}) {
     for (const [k, p] of src) {
       const o = otherKey(k), so = plan[o], S2 = toMin(so.start), E2 = toMin(so.end), an = phaseAnchor(p, plan[k]);
       const t = an.anc === "t" ? { from: p.from, to: p.to } : phaseTimes(an, S2, E2, p, U), d = toMin(t.from) - toMin(p.from);
-      const items = p.items.map(i => {
+      // „Gilt für“ (ab 1.28.15): Aufgaben mit only = eine Schicht stehen nur in deren Tagesplan.
+      const items = p.items.filter(i => !i.only || i.only === o).map(i => {
         const x = { ...clone(i), id: mirrorId(i.id) };
+        delete x.only;
         if (i.sub) x.sub = i.sub.map(u => ({ id: mirrorId(u.id), t: u.t }));
         if (i.remind) x.remind = relAnc(i.ra) ? pointTime(pointAnchor(i.ra, i.rm, i.remind, plan[k]), S2, E2, i.remind, U) : i.ra === "t" || an.anc === "t" ? i.remind : fmtMin(clampDay(toMin(i.remind) + d));
         return x;
       });
       const copy = { ...clone(p), id: mirrorId(p.id), mirror: p.id, from: t.from, to: t.to, items };
+      p.items = p.items.filter(i => !i.only || i.only === k);
       delete copy.both;
       so.phases.push(copy);
     }
@@ -3798,7 +3801,7 @@ export function mount(container, opts = {}) {
         const rem = i.remind ? `<span class="badge rem">${BELL_SVG}${esc(ia ? pointLabel(ia) : (moves ? "ca. " : "") + (i.remind === m.we.remind[i.id] ? i.remind : `${i.remind} / ${m.we.remind[i.id]}`))}${i.remindAlways ? " · immer" : ""}</span>` : "";
         return `<li data-id="${esc(i.id)}"${state.edNew === i.id ? ' class="new"' : ""}><span class="grip" data-grip="1" aria-hidden="true" title="Ziehen zum Sortieren">⋮⋮</span>
           <button class="edtxt${i.important ? " imp" : ""}" data-editem="${esc(i.id)}">${esc(i.t)}${i.link ? ` <span class="edlink" title="${esc(i.link)}">${LINK_SVG}${esc(linkHost(i.link))}</span>` : ""}${i.s ? `<small>${esc(i.s)}</small>` : ""}${i.sub ? `<span class="edsubs">${i.sub.map(u => `<span>${esc(u.t)}</span>`).join("")}</span>` : ""}</button>
-          ${i.optional ? '<span class="badge">darf entfallen</span>' : ""}${rem}</li>`;
+          ${p.both && i.only ? `<b class="sk ${i.only}">nur ${SHIFT_META[i.only].short}</b>` : ""}${i.optional ? '<span class="badge">darf entfallen</span>' : ""}${rem}</li>`;
       }).join("");
       const add = state.edAdd === p.id
         ? `<form class="edadd" data-addto="${esc(p.id)}"><label for="ed-new">Neue Aufgabe</label><input class="in" id="ed-new" maxlength="200" autocomplete="off" placeholder="Text eingeben, Enter"><button class="btn primary" type="submit">Hinzufügen</button><button class="btn ghost" type="button" data-edaddclose="1">Fertig</button></form>`
@@ -3822,7 +3825,7 @@ export function mount(container, opts = {}) {
       const from = a.from ? `<span class="badge">ab ${esc(fa.anc === "t" ? pair(a.from, m.we.afrom[a.id] || a.from) : pointLabel(fa))}</span>` : "";
       const rem = a.remind ? `<span class="badge rem">${BELL_SVG}${esc(ra.anc === "t" ? pair(a.remind, m.we.remind[a.id] || a.remind) : pointLabel(ra))}${a.remindAlways ? " · immer" : ""}</span>`
         : a.kind === "rhythm" && a.remindOver !== false ? `<span class="badge rem">${BELL_SVG}wenn fällig</span>` : "";
-      return `<li data-id="${esc(a.id)}"><span class="grip" data-grip="1" aria-hidden="true" title="Ziehen zum Sortieren">⋮⋮</span><button class="edtxt${a.important ? " imp" : ""}" data-edalways="${esc(a.id)}"${own ? "" : ` data-edhome="${ok2}"`}>${esc(a.t)}</button>${a.both ? `<span class="badge both" title="${own ? "Steht auch in der anderen Schicht" : `Angelegt in der ${SHIFT_META[ok2].label}`} – Änderungen gelten für beide">beide Schichten</span>` : ""}<span class="badge">${a.kind === "rhythm" ? `alle ${a.every} Min.` : KIND_LABEL[a.kind]}</span>${from}${rem}</li>`;
+      return `<li data-id="${esc(a.id)}"><span class="grip" data-grip="1" aria-hidden="true" title="Ziehen zum Sortieren">⋮⋮</span><button class="edtxt${a.important ? " imp" : ""}" data-edalways="${esc(a.id)}"${own ? "" : ` data-edhome="${ok2}"`}>${esc(a.t)}</button>${a.both ? `<span class="ancb both" title="${own ? "Steht auch in der anderen Schicht" : `Angelegt in der ${SHIFT_META[ok2].label}`} – Änderungen gelten für beide">beide Schichten</span>` : ""}<span class="badge">${a.kind === "rhythm" ? `alle ${a.every} Min.` : KIND_LABEL[a.kind]}</span>${from}${rem}</li>`;
     }).join("");
     return `<div class="edtop"><h2>Aufgaben-Plan</h2><div class="seg" role="group" aria-label="Schicht">${seg}</div>
         <button class="btn" data-edshifttimes="1">Schichtzeiten: ${shiftTimes}</button></div>
@@ -3833,6 +3836,10 @@ export function mount(container, opts = {}) {
   }
   // Uhrzeit als Textfeld (HH:MM, auch „730“ oder „7.30“) – type="time" zeigt je nach Systemsprache AM/PM.
   const timeIn = (id, v, label) => `<input class="in tin" id="${id}" value="${v}" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off" aria-label="${label}">`;
+  // Umschalter mit Radio-Feldern (gleiches Aussehen wie Früh/Spät im Fahrplan): name, [[wert, text]], gewählter Wert.
+  const segRadio = (name, opts, cur, label) => `<div class="seg segradio" role="radiogroup" aria-label="${label}">${opts.map(([v, l]) => `<label class="segbtn"><input type="radio" name="${name}" id="${name}-${v || "b"}" value="${v}"${cur === v ? " checked" : ""}>${l}</label>`).join("")}</div>`;
+  const radioVal = (name) => { const el = main.querySelector(`input[name="${name}"]:checked`); return el ? el.value : null; };
+  const SHIFT_OPTS = [["frueh", "Früh"], ["spaet", "Spät"], ["both", "Beide Schichten"]];
   // Unterpunkte im Aufgaben-Fenster (ab 1.28.10): eine Zeile je Punkt, Enter = neue Zeile darunter, × entfernt,
   // Rücktaste in leerer Zeile löscht sie. Die Zeilen leben in state.edPop.subs (keine ids → nicht in den Entwürfen).
   function subEditor(pop, i) {
@@ -3875,6 +3882,7 @@ export function mount(container, opts = {}) {
         ${fld("Hinweis (optional)", `<input class="in" id="ep-s" maxlength="300" value="${esc(i.s || "")}">`)}
         ${fld("Link (optional) – z. B. Datei in OneDrive oder Google Drive", `<input class="in" id="ep-link" type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="1000" placeholder="https://…" value="${esc(i.link || "")}">`)}
         ${subEditor(pop, i)}
+        ${f.phase.both ? `<div class="fld"><span>Gilt für</span>${segRadio("ep-only", [["", "Beide"], ["frueh", "Nur Früh"], ["spaet", "Nur Spät"]], i.only || "", "Gilt für")}</div>` : ""}
         ${fld("Abschnitt", `<select class="in" id="ep-phase">${m.plan[key].phases.map(p => `<option value="${esc(p.id)}"${p.id === f.phase.id ? " selected" : ""}>${esc(p.from)} ${esc(p.title)}</option>`).join("")}</select>`)}
         <div class="checks"><label><input type="checkbox" id="ep-imp" ${i.important ? "checked" : ""}> Wichtig (rot)</label><label><input type="checkbox" id="ep-opt" ${i.optional ? "checked" : ""}> Darf entfallen</label></div>
         <fieldset class="remfs"><legend>Erinnerung als Popup</legend>
@@ -3905,7 +3913,7 @@ export function mount(container, opts = {}) {
           <b>Mo–Fr</b>${timeIn("ep-wkf", d.wk.from, "Mo–Fr von")}${timeIn("ep-wkt", d.wk.to, "Mo–Fr bis")}
           <b>Sa + So</b>${timeIn("ep-wef", d.we.from, "Sa+So von")}${timeIn("ep-wet", d.we.to, "Sa+So bis")}</div>
         <p class="hint">Zeiten sind Richtwerte („ca.“). Beginn = Einchecken, Schluss = Dienstplan – beides heute im Tagesablauf änderbar.</p>
-        <div class="ancrow">${fld("Schicht", `<select class="in" id="ep-shift">${KEYS.map(k => `<option value="${k}"${k === key && !(p && p.both) ? " selected" : ""}>${SHIFT_META[k].label}</option>`).join("")}<option value="both"${p && p.both ? " selected" : ""}>Beide Schichten – jede hakt selbst ab</option></select>`)}</div>
+        <div class="ancrow">${`<div class="fld"><span>Schicht</span>${segRadio("ep-shift", SHIFT_OPTS, p && p.both ? "both" : key, "Schicht")}</div>`}</div>
         <div class="checks"><label><input type="checkbox" id="ep-off" ${p && p.off ? "checked" : ""}> Ausblenden – bleibt im Plan, erscheint aber nicht im Fahrplan</label></div>`, !!p, n ? `Mit ${n} ${n === 1 ? "Aufgabe" : "Aufgaben"} löschen?` : "Wirklich löschen?");
     }
     if (pop.type === "shift") {
@@ -3922,7 +3930,7 @@ export function mount(container, opts = {}) {
         ${fld("Aufgabe", `<input class="in" id="ep-t" maxlength="200" value="${esc(a ? a.t : "")}" required>`)}
         ${fld("Hinweis (optional)", `<input class="in" id="ep-s" maxlength="200" value="${esc(a ? a.s || "" : "")}">`)}
         <input type="hidden" id="ep-kind" value="rhythm">
-        ${fld("Schicht", `<select class="in" id="ep-ashift">${KEYS.map(k => `<option value="${k}"${k === key && !(a && a.both) ? " selected" : ""}>${SHIFT_META[k].label}</option>`).join("")}<option value="both"${a && a.both ? " selected" : ""}>Beide Schichten – jede hakt selbst ab</option></select>`)}
+        ${`<div class="fld"><span>Schicht</span>${segRadio("ep-ashift", SHIFT_OPTS, a && a.both ? "both" : key, "Schicht")}</div>`}
         <div id="ep-everyf">${fld("Alle … Minuten", `<input class="in" type="number" id="ep-every" min="5" max="480" step="5" value="${a && a.every ? a.every : 60}">`)}
           <div class="checks"><label><input type="checkbox" id="ep-over" ${a && a.remindOver === false ? "" : "checked"}> Erinnerung als Popup, sobald fällig</label></div></div>
         <div class="checks"><label><input type="checkbox" id="ep-imp" ${a && a.important ? "checked" : ""}> Wichtig (rot)</label></div>`, !!a, "Wirklich löschen?");
@@ -3960,6 +3968,8 @@ export function mount(container, opts = {}) {
         // Unterpunkte: Zeilen behalten ihre ID (und damit heutige Haken), neue Zeilen bekommen eine neue.
         const sub = (pop.subs || []).map(u => ({ id: u.id || newId("u"), t: String(u.t || "").replace(/\s+/g, " ").trim().slice(0, 120) })).filter(u => u.t).slice(0, 20);
         if (sub.length) i.sub = sub; else delete i.sub;
+        const onlyV = radioVal("ep-only");
+        if (KEYS.includes(onlyV)) i.only = onlyV; else if (onlyV !== null) delete i.only;
         delete i.ra; delete i.rm;
         if (rem) {
           i.remind = TIME_RE.test(rwk) ? rwk : m.plan[key].start; m.we.remind[i.id] = TIME_RE.test(rwe) ? rwe : i.remind;
@@ -3997,7 +4007,7 @@ export function mount(container, opts = {}) {
         delete p.aa; delete p.ba;
         if (anc === "t") { delete p.a; delete p.b; m.we.phases[p.id] = we; } else { p.a = a; p.b = b; if (anc === "m") { p.aa = ea.x; p.ba = eb.x; } m.we.phases[p.id] = range(we.from, we.to) ? we : { ...ph }; }
         // In die andere Schicht verschieben: Abschnitt samt Aufgaben (IDs bleiben, Haken gehen nicht verloren).
-        const to = v("ep-shift");
+        const to = radioVal("ep-shift");
         if (to === "both") p.both = true; else delete p.both;
         if (KEYS.includes(to) && to !== key) {
           m.plan[key].phases = m.plan[key].phases.filter(x => x.id !== p.id);
@@ -4005,7 +4015,7 @@ export function mount(container, opts = {}) {
         }
       });
       if (ok && moved) toast(`„${t}“ ist jetzt in der ${SHIFT_META[moved].label}`);
-      else if (ok && v("ep-shift") === "both" && !(pop.id && wasBoth)) toast(`„${t}“ gilt jetzt in beiden Schichten – jede Schicht hakt selbst ab`);
+      else if (ok && radioVal("ep-shift") === "both" && !(pop.id && wasBoth)) toast(`„${t}“ gilt jetzt in beiden Schichten – jede Schicht hakt selbst ab`);
     } else if (pop.type === "shift") {
       const wk = { from: tv("ep-wkf"), to: tv("ep-wkt") }, we = { from: tv("ep-wef"), to: tv("ep-wet") };
       if (!range(wk.from, wk.to) || !range(we.from, we.to)) return err("Bitte Uhrzeiten als HH:MM eingeben – das Ende muss nach dem Beginn liegen.");
@@ -4030,7 +4040,7 @@ export function mount(container, opts = {}) {
         if (rem) { a.remind = TIME_RE.test(rwk) ? rwk : st; m.we.remind[a.id] = TIME_RE.test(rwe) ? rwe : a.remind; if (rp.rel) { a.ra = rp.anc; a.rm = rp.m; } else a.ra = "t"; if (c("ep-remalways")) a.remindAlways = true; }
         if (kind === "rhythm" && !c("ep-over")) a.remindOver = false;
         // Schicht: beide (both) oder in die andere verschieben.
-        const to = v("ep-ashift");
+        const to = radioVal("ep-ashift");
         if (to === "both") a.both = true; else delete a.both;
         if (KEYS.includes(to) && to !== key) { m.plan.always[key] = m.plan.always[key].filter(x => x.id !== a.id); m.plan.always[to].push(a); moved = to; }
       });
