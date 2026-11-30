@@ -790,7 +790,9 @@ export function mount(container, opts = {}) {
         return { ...p, ...t, an, items };
       });
       out[k] = { ...rost[k], start: fmtMin(S), end: fmtMin(E), phases: sortPhases(phases) };
-      out.always[k] = base.always[k].map(a => {
+      // Ab 1.28.12 gibt es unter „Immer im Blick“ nur noch regelmäßige Erinnerungen. Pflicht-Punkte und Hinweise bleiben
+      // in der Konfiguration (ältere Versionen zeigen sie weiter), erscheinen hier aber nirgends mehr.
+      out.always[k] = base.always[k].filter(a => a.kind === "rhythm").map(a => {
         const x = { ...a };
         if (a.from) x.from = pointTime(pointAnchor(a.fa, a.fm, a.from, s0, a.t), S, E, a.from, U);
         if (a.remind) x.remind = pointTime(pointAnchor(a.ra, a.rm, a.remind, s0, a.t), S, E, a.remind, U);
@@ -3806,7 +3808,7 @@ export function mount(container, opts = {}) {
     });
     const phases = s.phases.map(p => ({ from: toMin(p.from), html: phaseCard(p, key) })).concat(mirrors).map((x, i) => [x, i]).sort((a, b) => (a[0].from - b[0].from) || (a[1] - b[1])).map(x => x[0].html).join("");
     const pair = (wk, we) => wk === we ? wk : `${wk} / ${we}`;
-    const always = m.plan.always[key].map(a => {
+    const always = m.plan.always[key].filter(a => a.kind === "rhythm").map(a => {
       const fa = a.from ? pointAnchor(a.fa, a.fm, a.from, s, a.t) : null, ra = a.remind ? pointAnchor(a.ra, a.rm, a.remind, s, a.t) : null;
       const from = a.from ? `<span class="badge">ab ${esc(fa.anc === "t" ? pair(a.from, m.we.afrom[a.id] || a.from) : pointLabel(fa))}</span>` : "";
       const rem = a.remind ? `<span class="badge rem">${BELL_SVG}${esc(ra.anc === "t" ? pair(a.remind, m.we.remind[a.id] || a.remind) : pointLabel(ra))}${a.remindAlways ? " · immer" : ""}</span>`
@@ -3817,7 +3819,7 @@ export function mount(container, opts = {}) {
         <button class="btn" data-edshifttimes="1">Schichtzeiten: ${shiftTimes}</button></div>
       <div class="edgrid">
         <div class="edcol">${phases || '<p class="empty">Noch keine Abschnitte.</p>'}<button class="btn addphase" data-ednewphase="1">+ Abschnitt</button></div>
-        <section class="card edalways"><div class="chead"><h2>Immer im Blick · ${SHIFT_META[key].short}</h2></div><ul class="edlist" data-list="always">${always}</ul><button class="addrow" data-ednewalways="1">+ Daueraufgabe</button></section>
+        <section class="card edalways"><div class="chead"><h2>Regelmäßige Erinnerungen · ${SHIFT_META[key].short}</h2></div><ul class="edlist" data-list="always">${always}</ul><button class="addrow" data-ednewalways="1">+ Regelmäßige Erinnerung</button></section>
       </div>${state.edPop ? renderEdPop(m) : ""}`;
   }
   // Uhrzeit als Textfeld (HH:MM, auch „730“ oder „7.30“) – type="time" zeigt je nach Systemsprache AM/PM.
@@ -3906,24 +3908,13 @@ export function mount(container, opts = {}) {
     }
     if (pop.type === "always") {
       const a = pop.id ? m.plan.always[key].find(x => x.id === pop.id) : null;
-      const kind = a ? a.kind : "confirm";
-      return frame(a ? "Daueraufgabe bearbeiten" : "Neue Daueraufgabe", `
+      const kind = "rhythm";
+      return frame(a ? "Regelmäßige Erinnerung" : "Neue regelmäßige Erinnerung", `
         ${fld("Aufgabe", `<input class="in" id="ep-t" maxlength="200" value="${esc(a ? a.t : "")}" required>`)}
         ${fld("Hinweis (optional)", `<input class="in" id="ep-s" maxlength="200" value="${esc(a ? a.s || "" : "")}">`)}
-        ${fld("Art", `<select class="in" id="ep-kind"><option value="confirm"${kind === "confirm" ? " selected" : ""}>Pflicht – einmal pro Schicht bestätigen</option><option value="rhythm"${kind === "rhythm" ? " selected" : ""}>Regelmäßig – immer wieder abhaken</option><option value="hint"${kind === "hint" ? " selected" : ""}>Nur Hinweis</option></select>`)}
-        <div id="ep-everyf"${kind === "rhythm" ? "" : " hidden"}>${fld("Alle … Minuten", `<input class="in" type="number" id="ep-every" min="5" max="480" step="5" value="${a && a.every ? a.every : 60}">`)}
+        <input type="hidden" id="ep-kind" value="rhythm">
+        <div id="ep-everyf">${fld("Alle … Minuten", `<input class="in" type="number" id="ep-every" min="5" max="480" step="5" value="${a && a.every ? a.every : 60}">`)}
           <div class="checks"><label><input type="checkbox" id="ep-over" ${a && a.remindOver === false ? "" : "checked"}> Erinnerung als Popup, sobald fällig</label></div></div>
-        <div id="ep-conff"${kind === "confirm" ? "" : " hidden"}>
-          <fieldset class="remfs"><legend>Fällig ab (optional)</legend>
-            <label><input type="checkbox" id="ep-from" ${a && a.from ? "checked" : ""}> Erst ab einem Zeitpunkt</label>
-            <div class="remmore" data-remfor="ep-from"${a && a.from ? "" : " hidden"}>${pointFields("ep-f", a && a.from ? pointAnchor(a.fa, a.fm, a.from, m.plan[key], a.t) : { anc: "e", m: 60 }, "ep-fromwk", (a && a.from) || "", "ep-fromwe", (a && (m.we.afrom[a.id] || a.from)) || "", false, "ab")}
-            <p class="hint">Vorher bestätigt? Ab dieser Uhrzeit steht der Punkt wieder offen da (z. B. Laptop und Handy laden).</p></div></fieldset>
-          <fieldset class="remfs"><legend>Erinnerung als Popup</legend>
-            <label><input type="checkbox" id="ep-rem" ${a && a.remind ? "checked" : ""}> Erinnern</label>
-            <div class="remmore" data-remfor="ep-rem"${a && a.remind ? "" : " hidden"}>${pointFields("ep-r", a && a.remind ? pointAnchor(a.ra, a.rm, a.remind, m.plan[key], a.t) : { anc: "e", m: 30 }, "ep-remwk", (a && a.remind) || "", "ep-remwe", (a && (m.we.remind[a.id] || a.remind)) || "", false, "um")}
-            <div class="remwhen" role="radiogroup" aria-label="Wann erinnern">
-              <label><input type="radio" name="ep-remwhen" id="ep-remopen" ${a && a.remindAlways ? "" : "checked"}> nur wenn noch offen</label>
-              <label><input type="radio" name="ep-remwhen" id="ep-remalways" ${a && a.remindAlways ? "checked" : ""}> immer – auch wenn schon bestätigt</label></div></div></fieldset></div>
         <div class="checks"><label><input type="checkbox" id="ep-imp" ${a && a.important ? "checked" : ""}> Wichtig (rot)</label></div>`, !!a, "Wirklich löschen?");
     }
     return "";
@@ -4011,7 +4002,7 @@ export function mount(container, opts = {}) {
       ok = editMaster(m => { m.plan[key].start = wk.from; m.plan[key].end = wk.to; m.we[key].start = we.from; m.we[key].end = we.to; });
     } else if (pop.type === "always") {
       if (!t) return err("Bitte einen Text eingeben.");
-      const kind = v("ep-kind"), every = Math.min(480, Math.max(5, parseInt(v("ep-every"), 10) || 60));
+      const kind = "rhythm", every = Math.min(480, Math.max(5, parseInt(v("ep-every"), 10) || 60));
       const from = kind === "confirm" && c("ep-from"), fwk = tv("ep-fromwk"), fwe = tv("ep-fromwe"), fp = readPoint("ep-f");
       const rem = kind === "confirm" && c("ep-rem"), rwk = tv("ep-remwk"), rwe = tv("ep-remwe"), rp = readPoint("ep-r");
       if ((from && fp.rel && !offOk(fp.m)) || (rem && rp.rel && !offOk(rp.m))) return err("Bitte die Minuten als Zahl angeben (0 bis 900).");
@@ -4077,7 +4068,8 @@ export function mount(container, opts = {}) {
         const arr = list === "always" ? m.plan.always[key] : (findPhase(m, key, list.slice(6)) || {}).items;
         if (!arr) return false;
         const byId = new Map(arr.map(x => [x.id, x]));
-        const next = ids.map(id => byId.get(id)).filter(Boolean);
+        // Ausgeblendete Daueraufgaben (Pflicht/Hinweis, ab 1.28.12) hängen hinten an, damit nichts verloren geht.
+        const next = ids.map(id => byId.get(id)).filter(Boolean).concat(list === "always" ? arr.filter(x => !ids.includes(x.id)) : []);
         if (next.length !== arr.length || next.every((x, i) => x === arr[i])) return false;
         arr.splice(0, arr.length, ...next);
       });

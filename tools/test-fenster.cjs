@@ -192,6 +192,11 @@ srv.listen(0, async () => {
   await q(p, '[data-edshift="frueh"]').click(); await step();
   await q(p, '[data-edphase="orga"]').click(); await step(); await q(p, "#ep-shift").selectOption("frueh"); await q(p, "#ep-t").press("Enter"); await step(300);
   check(!(await p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")).base.spaet.phases.some(x => x.mirror))), "Beide Schichten: zurück auf eine Schicht entfernt die Kopie");
+  // Ab 1.28.12 nur regelmäßige Erinnerungen unter „Immer im Blick“; Pflicht/Hinweis bleiben gespeichert, aber unsichtbar
+  { const al = (await master()).always.frueh, rh = al.filter(a => a.kind === "rhythm").length;
+    await q(p, "[data-ednewalways]").click(); await step();
+    check(al.length > rh && await q(p, ".edalways .edlist > li").count() === rh && await q(p, "select#ep-kind").count() === 0 && await q(p, "#ep-every").isVisible(), "Editor: nur regelmäßige Erinnerungen, ohne Art-Auswahl");
+    await q(p, "[data-epcancel], #edpop .btn.ghost").first().click(); await step(); }
 
   // Team: Enter legt an, Feld wird leer
   await q(p, '[data-view="admin"]').click(); await step();
@@ -243,7 +248,7 @@ srv.listen(0, async () => {
   { const vis = await p.evaluate(() => { const tl = document.querySelector("#rz-host").shadowRoot.querySelector(".tl"); const b = [...tl.querySelectorAll(".tlbell")].filter(x => !x.hidden).map(x => parseFloat(x.style.top)).sort((a, c) => a - c); return b.every((y, i) => !i || y - b[i - 1] >= 18) && [...tl.querySelectorAll(".tlconn")].filter(x => !x.hidden).length === b.length; });
     check(vis, "Erinnerungen: dicht beieinander nur eine Glocke und eine Linie"); }
   // Heute ohne rechte Spalte (ab 1.27): Rundgänge im Erinnerungs-Bereich, Pflicht vor Schluss, Übergabe unten rechts
-  check(await q(p, "#side-next").count() === 0 && await q(p, ".hdock [data-noteedit]").count() === 1 && await q(p, "#pinbar .pin").count() >= 1 && await q(p, "#tl-confirm").count() === 0, "Heute: keine rechte Spalte, Pflicht als Leiste oben, Übergabe unten rechts");
+  check(await q(p, "#side-next").count() === 0 && await q(p, ".hdock [data-noteedit]").count() === 1 && await q(p, "#pinbar .pin").count() === 0 && await q(p, ".hintbtn").count() === 0 && await q(p, "#tl-confirm").count() === 0, "Heute: keine rechte Spalte, keine Pflicht-Leiste und keine Hinweise (ab 1.28.12), Übergabe unten rechts");
   const pin0 = q(p, "#pinbar .pin.open .pintap, #pinbar .pin.soon .pintap").first();
   if (await pin0.count()) { await pin0.click(); await step(200); const okN = await q(p, "#pinbar .pin.ok").count(); await q(p, "#pinbar .pin.ok .pintap").first().click(); await step(200);
     check(okN >= 1 && await q(p, "#pinbar .pin.ok").count() === okN - 1 && await q(p, "#pinbar .pinundo").count() === 0, "Heute: Pflicht in der Leiste bestätigen und per Haken zurücknehmen"); }

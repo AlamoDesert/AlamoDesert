@@ -2,6 +2,9 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.12 – 30.11.2026
+- „Den ganzen Tag“ (Pflicht-Punkte) und „Hinweise“ sind entfernt. Unter „Immer im Blick“ gibt es nur noch regelmäßige Erinnerungen; der Bereich im Aufgaben-Plan heißt jetzt „Regelmäßige Erinnerungen“. Bisherige Pflicht-Punkte und Hinweise bleiben gespeichert, werden aber nicht mehr angezeigt und nicht mehr abgefragt (auch nicht beim Auschecken).
+
 ## 1.28.11 – 30.11.2026
 - Unterpunkte lassen sich sortieren: am Griff ⋮⋮ ziehen oder in der Zeile Alt + ↑/↓.
 
