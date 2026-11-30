@@ -3736,6 +3736,13 @@ export function mount(container, opts = {}) {
     return true;
   }
   const findPhase = (m, key, pid) => m.plan[key].phases.find(p => p.id === pid);
+  // Heimat-Schicht eines Abschnitts/einer Aufgabe im Editor: angezeigte Schicht, sonst die andere (Abschnitte „in beiden Schichten“).
+  function edHome(m, type, id) {
+    const k = state.edShift;
+    if (!id || (type !== "item" && type !== "phase")) return k;
+    const f = type === "item" ? findItem : findPhase, o = otherKey(k);
+    return f(m, k, id) ? k : f(m, o, id) ? o : k;
+  }
   function findItem(m, key, id) {
     for (const p of m.plan[key].phases) { const i = p.items.findIndex(x => x.id === id); if (i >= 0) return { phase: p, idx: i, item: p.items[i] }; }
     return null;
@@ -3771,31 +3778,33 @@ export function mount(container, opts = {}) {
     const m = getMaster(), key = state.edShift, s = m.plan[key], wes = m.we[key];
     const shiftTimes = timesLabel({ from: s.start, to: s.end }, { from: wes.start, to: wes.end });
     const seg = KEYS.map(k => `<button class="segbtn${k === key ? " on" : ""}" data-edshift="${k}" aria-pressed="${k === key}">${SHIFT_META[k].label}</button>`).join("");
-    // Abschnitte „in beiden Schichten“ aus der anderen Schicht: kompakt, Antippen springt zum Original.
+    // Abschnitte „in beiden Schichten“ aus der anderen Schicht stehen hier ganz normal und lassen sich direkt bearbeiten
+    // (ab 1.28.10, gespeichert wird im Original – edHome); einsortiert nach ihrer Zeit in dieser Schicht.
     const ok2 = otherKey(key), U0 = sunsetMin(state.date);
-    const mirrors = m.plan[ok2].phases.filter(p => p.both).map(p => {
-      const an = phaseAnchor(p, m.plan[ok2]), t = an.anc === "t" ? p : phaseTimes(an, toMin(s.start), toMin(s.end), p, U0);
-      return { from: toMin(t.from), html: `<section class="card edphase mirror${p.off ? " off" : ""}"><div class="edhead"><button class="edtoggle" data-edgo="${ok2}:${esc(p.id)}" title="Wird in der ${SHIFT_META[ok2].label} gepflegt – antippen zum Bearbeiten"><span class="ttl">${esc(p.title)}</span><span class="ancb both">beide Schichten</span><span class="tm">${an.anc === "t" ? timesLabel(p, m.we.phases[p.id]) : anchorLabel(an, p)}</span><span class="cnt">${p.items.length} ${p.items.length === 1 ? "Aufgabe" : "Aufgaben"} · in der ${SHIFT_META[ok2].label} bearbeiten ›</span></button></div></section>` };
-    });
-    const phaseList = s.phases.map(p => {
+    const phaseCard = (p, hk) => {
+      const s = m.plan[hk];
       const open = state.edOpen.has(p.id) || state.edAdd === p.id, pan = phaseAnchor(p, s);
       const rows = p.items.map(i => {
         const ia = relAnc(i.ra) ? pointAnchor(i.ra, i.rm, i.remind, s) : null, moves = !ia && i.ra !== "t" && pan.anc !== "t";
         const rem = i.remind ? `<span class="badge rem">${BELL_SVG}${esc(ia ? pointLabel(ia) : (moves ? "ca. " : "") + (i.remind === m.we.remind[i.id] ? i.remind : `${i.remind} / ${m.we.remind[i.id]}`))}${i.remindAlways ? " · immer" : ""}</span>` : "";
         return `<li data-id="${esc(i.id)}"${state.edNew === i.id ? ' class="new"' : ""}><span class="grip" data-grip="1" aria-hidden="true" title="Ziehen zum Sortieren">⋮⋮</span>
-          <button class="edtxt${i.important ? " imp" : ""}" data-editem="${esc(i.id)}">${esc(i.t)}${i.link ? ` <span class="edlink" title="${esc(i.link)}">${LINK_SVG}${esc(linkHost(i.link))}</span>` : ""}${i.s ? `<small>${esc(i.s)}</small>` : ""}</button>
-          ${i.sub ? `<span class="badge" title="${esc(i.sub.map(u => u.t).join(" · "))}">${i.sub.length} Punkte</span>` : ""}${i.optional ? '<span class="badge">darf entfallen</span>' : ""}${rem}</li>`;
+          <button class="edtxt${i.important ? " imp" : ""}" data-editem="${esc(i.id)}">${esc(i.t)}${i.link ? ` <span class="edlink" title="${esc(i.link)}">${LINK_SVG}${esc(linkHost(i.link))}</span>` : ""}${i.s ? `<small>${esc(i.s)}</small>` : ""}${i.sub ? `<span class="edsubs">${i.sub.map(u => `<span>${esc(u.t)}</span>`).join("")}</span>` : ""}</button>
+          ${i.optional ? '<span class="badge">darf entfallen</span>' : ""}${rem}</li>`;
       }).join("");
       const add = state.edAdd === p.id
         ? `<form class="edadd" data-addto="${esc(p.id)}"><label for="ed-new">Neue Aufgabe</label><input class="in" id="ed-new" maxlength="200" autocomplete="off" placeholder="Text eingeben, Enter"><button class="btn primary" type="submit">Hinzufügen</button><button class="btn ghost" type="button" data-edaddclose="1">Fertig</button></form>`
         : `<button class="addrow" data-edadd="${esc(p.id)}">+ Aufgabe</button>`;
-      return `<section class="card edphase${p.off ? " off" : ""}">
-        <div class="edhead"><button class="edtoggle" data-edopen="${esc(p.id)}" aria-expanded="${open}"><span class="ttl">${esc(p.title)}</span>${p.off ? '<span class="ancb offb">ausgeblendet</span>' : ""}${p.both ? '<span class="ancb both">beide Schichten</span>' : ""}<span class="ancb${pan.anc === "t" ? " fixed" : sunPhase(pan) ? " sun" : ""}">${ANC_NAME[pan.anc]}</span><span class="tm">${pan.anc === "t" ? timesLabel(p, m.we.phases[p.id]) : anchorLabel(pan, p)}</span>${open ? "" : `<span class="cnt">${p.items.length} ${p.items.length === 1 ? "Aufgabe" : "Aufgaben"} ›</span>`}</button>
+      return `<section class="card edphase${p.off ? " off" : ""}${hk !== key ? " mirror" : ""}">
+        <div class="edhead"><button class="edtoggle" data-edopen="${esc(p.id)}" aria-expanded="${open}"><span class="ttl">${esc(p.title)}</span>${p.off ? '<span class="ancb offb">ausgeblendet</span>' : ""}${p.both ? `<span class="ancb both" title="${hk !== key ? `Angelegt in der ${SHIFT_META[hk].label} – Änderungen gelten für beide` : "Steht auch in der anderen Schicht – Änderungen gelten für beide"}">beide Schichten</span>` : ""}<span class="ancb${pan.anc === "t" ? " fixed" : sunPhase(pan) ? " sun" : ""}">${ANC_NAME[pan.anc]}</span><span class="tm">${pan.anc === "t" ? timesLabel(p, m.we.phases[p.id]) : anchorLabel(pan, p)}</span>${open ? "" : `<span class="cnt">${p.items.length} ${p.items.length === 1 ? "Aufgabe" : "Aufgaben"} ›</span>`}</button>
           <button class="btn ghost sm" data-edphase="${esc(p.id)}">Abschnitt bearbeiten</button></div>
         ${open ? `<ul class="edlist" data-list="phase:${esc(p.id)}">${rows}</ul>${add}` : ""}
       </section>`;
+    };
+    const mirrors = m.plan[ok2].phases.filter(p => p.both).map(p => {
+      const an = phaseAnchor(p, m.plan[ok2]), t = an.anc === "t" ? p : phaseTimes(an, toMin(s.start), toMin(s.end), p, U0);
+      return { from: toMin(t.from), html: phaseCard(p, ok2) };
     });
-    const phases = s.phases.map((p, i) => ({ from: toMin(p.from), html: phaseList[i] })).concat(mirrors).map((x, i) => [x, i]).sort((a, b) => (a[0].from - b[0].from) || (a[1] - b[1])).map(x => x[0].html).join("");
+    const phases = s.phases.map(p => ({ from: toMin(p.from), html: phaseCard(p, key) })).concat(mirrors).map((x, i) => [x, i]).sort((a, b) => (a[0].from - b[0].from) || (a[1] - b[1])).map(x => x[0].html).join("");
     const pair = (wk, we) => wk === we ? wk : `${wk} / ${we}`;
     const always = m.plan.always[key].map(a => {
       const fa = a.from ? pointAnchor(a.fa, a.fm, a.from, s, a.t) : null, ra = a.remind ? pointAnchor(a.ra, a.rm, a.remind, s, a.t) : null;
@@ -3813,8 +3822,16 @@ export function mount(container, opts = {}) {
   }
   // Uhrzeit als Textfeld (HH:MM, auch „730“ oder „7.30“) – type="time" zeigt je nach Systemsprache AM/PM.
   const timeIn = (id, v, label) => `<input class="in tin" id="${id}" value="${v}" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off" aria-label="${label}">`;
+  // Unterpunkte im Aufgaben-Fenster (ab 1.28.10): eine Zeile je Punkt, Enter = neue Zeile darunter, × entfernt,
+  // Rücktaste in leerer Zeile löscht sie. Die Zeilen leben in state.edPop.subs (keine ids → nicht in den Entwürfen).
+  function subEditor(pop, i) {
+    if (!pop.subs) pop.subs = (i.sub || []).map(u => ({ id: u.id, t: u.t }));
+    const rows = pop.subs.map((u, n) => `<div class="subrow"><span class="box" aria-hidden="true"></span><input class="in" data-subi="${n}" value="${esc(u.t)}" maxlength="120" placeholder="Unterpunkt" aria-label="Unterpunkt ${n + 1}" autocomplete="off"><button type="button" class="subx" data-subdel="${n}" aria-label="Unterpunkt entfernen">×</button></div>`).join("");
+    return `<div class="fld"><span>Unterpunkte (optional)</span><div class="subed">${rows}<button type="button" class="addrow" data-subadd="1">+ Unterpunkt</button></div></div>`;
+  }
+  function focusSub(n) { const el = main.querySelector(`[data-subi="${n}"]`); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
   function renderEdPop(m) {
-    const pop = state.edPop, key = state.edShift, del = state.edConfirmDel;
+    const pop = state.edPop, key = edHome(m, pop.type, pop.id), del = state.edConfirmDel;
     const frame = (title, body, canDel, delText) => `<div class="overlay inmain" role="dialog" aria-modal="true" aria-labelledby="ep-title"><form class="dialog edpop" id="edpop">
       <h2 id="ep-title">${title}</h2>${body}<p class="perr" id="ep-err" role="alert"></p>
       <div class="row">${canDel ? `<button type="button" class="btn ghost danger left" data-epdel="1">${del ? delText : "Löschen"}</button>` : ""}<button type="button" class="btn ghost" data-epclose="1">Abbrechen</button><button type="submit" class="btn primary">Speichern</button></div></form></div>`;
@@ -3826,7 +3843,7 @@ export function mount(container, opts = {}) {
         ${fld("Aufgabe", `<input class="in" id="ep-t" maxlength="200" value="${esc(i.t)}" required>`)}
         ${fld("Hinweis (optional)", `<input class="in" id="ep-s" maxlength="300" value="${esc(i.s || "")}">`)}
         ${fld("Link (optional) – z. B. Datei in OneDrive oder Google Drive", `<input class="in" id="ep-link" type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="1000" placeholder="https://…" value="${esc(i.link || "")}">`)}
-        ${fld("Unterpunkte (optional) – ein Punkt pro Zeile", `<textarea class="in" id="ep-subs" rows="${Math.min(8, Math.max(3, (i.sub || []).length + 1))}" maxlength="2400" placeholder="z. B.&#10;Halle&#10;Umkleiden&#10;Lounge">${esc((i.sub || []).map(u => u.t).join("\n"))}</textarea>`)}
+        ${subEditor(pop, i)}
         ${fld("Abschnitt", `<select class="in" id="ep-phase">${m.plan[key].phases.map(p => `<option value="${esc(p.id)}"${p.id === f.phase.id ? " selected" : ""}>${esc(p.from)} ${esc(p.title)}</option>`).join("")}</select>`)}
         <div class="checks"><label><input type="checkbox" id="ep-imp" ${i.important ? "checked" : ""}> Wichtig (rot)</label><label><input type="checkbox" id="ep-opt" ${i.optional ? "checked" : ""}> Darf entfallen</label></div>
         <fieldset class="remfs"><legend>Erinnerung als Popup</legend>
@@ -3901,7 +3918,7 @@ export function mount(container, opts = {}) {
   // Fenster „Speichern“: Felder lesen, prüfen, übernehmen.
   function submitEdPop() {
     const pop = state.edPop; if (!pop) return;
-    const key = state.edShift, v = (id) => { const el = $(id); return el ? el.value : ""; }, c = (id) => { const el = $(id); return !!(el && el.checked); };
+    const key = edHome(getMaster(), pop.type, pop.id), v = (id) => { const el = $(id); return el ? el.value : ""; }, c = (id) => { const el = $(id); return !!(el && el.checked); };
     const tv = (id) => normTime(v(id)) || "";
     const err = (msg) => { const e = $("ep-err"); if (e) e.textContent = msg; };
     const range = (a, b) => TIME_RE.test(a) && TIME_RE.test(b) && toMin(b) > toMin(a);
@@ -3919,10 +3936,8 @@ export function mount(container, opts = {}) {
         const i = f.item;
         i.t = t; i.s = v("ep-s").trim(); i.important = c("ep-imp"); i.optional = c("ep-opt");
         if (link) i.link = link; else delete i.link;
-        // Unterpunkte: gleicher Text behält seine ID (und damit heutige Haken), neue Zeilen bekommen eine neue.
-        const lines = v("ep-subs").split("\n").map(x => x.replace(/\s+/g, " ").trim().slice(0, 120)).filter(Boolean).slice(0, 20);
-        const pool = [...(i.sub || [])];
-        const sub = lines.map(tx => { const k = pool.findIndex(u => u.t === tx); return k >= 0 ? pool.splice(k, 1)[0] : { id: newId("u"), t: tx }; });
+        // Unterpunkte: Zeilen behalten ihre ID (und damit heutige Haken), neue Zeilen bekommen eine neue.
+        const sub = (pop.subs || []).map(u => ({ id: u.id || newId("u"), t: String(u.t || "").replace(/\s+/g, " ").trim().slice(0, 120) })).filter(u => u.t).slice(0, 20);
         if (sub.length) i.sub = sub; else delete i.sub;
         delete i.ra; delete i.rm;
         if (rem) {
@@ -3998,7 +4013,7 @@ export function mount(container, opts = {}) {
     if (ok) closeEdPop();
   }
   function deleteEdPop() {
-    const pop = state.edPop, key = state.edShift;
+    const pop = state.edPop, key = edHome(getMaster(), pop && pop.type, pop && pop.id);
     if (!pop || !pop.id) return;
     if (!state.edConfirmDel) { state.edConfirmDel = true; render(); return; }
     const ok = editMaster(m => {
@@ -4011,7 +4026,7 @@ export function mount(container, opts = {}) {
   }
   // Neue Aufgabe aus der Eingabezeile: gilt sofort an jedem Tag; die Zeile bleibt für die nächste offen.
   function addTask(pid, raw) {
-    const t = String(raw || "").replace(/\s+/g, " ").trim().slice(0, 200), key = state.edShift;
+    const t = String(raw || "").replace(/\s+/g, " ").trim().slice(0, 200), key = edHome(getMaster(), "phase", pid);
     if (!t) return;
     const id = newId(SHIFT_META[key].prefix);
     if (editMaster(m => { const p = findPhase(m, key, pid); if (!p) return false; p.items.push({ id, t, s: "", important: false, optional: false }); })) {
@@ -4037,7 +4052,7 @@ export function mount(container, opts = {}) {
     const up = () => {
       doc.removeEventListener("pointermove", move); doc.removeEventListener("pointerup", up); doc.removeEventListener("pointercancel", up);
       drag = null; li.classList.remove("dragging");
-      const ids = [...ul.children].map(x => x.dataset.id), list = ul.dataset.list, key = state.edShift;
+      const ids = [...ul.children].map(x => x.dataset.id), list = ul.dataset.list, key = list === "always" ? state.edShift : edHome(getMaster(), "phase", list.slice(6));
       editMaster(m => {
         const arr = list === "always" ? m.plan.always[key] : (findPhase(m, key, list.slice(6)) || {}).items;
         if (!arr) return false;
@@ -4421,6 +4436,8 @@ export function mount(container, opts = {}) {
     if (t.dataset.edopen) { const id = t.dataset.edopen; state.edOpen.has(id) ? state.edOpen.delete(id) : state.edOpen.add(id); if (state.edAdd === id) state.edAdd = null; render(); return; }
     if (t.dataset.edadd) { state.edAdd = t.dataset.edadd; state.edOpen.add(t.dataset.edadd); state.edNew = null; render(); const i = $("ed-new"); if (i) i.focus(); return; }
     if (t.dataset.edaddclose) { state.edAdd = null; state.edNew = null; render(); return; }
+    if (t.dataset.subadd && state.edPop) { const L = state.edPop.subs || (state.edPop.subs = []); if (L.length < 20) L.push({ id: null, t: "" }); blurActive(); render(); focusSub(L.length - 1); return; }
+    if (t.dataset.subdel && state.edPop && state.edPop.subs) { state.edPop.subs.splice(+t.dataset.subdel, 1); blurActive(); render(); return; }
     if (t.dataset.editem) { state.edPop = { type: "item", id: t.dataset.editem }; state.edConfirmDel = false; render(); return; }
     if (t.dataset.edphase) { state.edPop = { type: "phase", id: t.dataset.edphase }; state.edConfirmDel = false; render(); return; }
     if (t.dataset.ednewphase) { state.edPop = { type: "phase", id: null }; state.edConfirmDel = false; render(); return; }
@@ -4559,6 +4576,14 @@ export function mount(container, opts = {}) {
     saveLayout({ [sp.dataset.split]: LAYOUT_DEFAULT[sp.dataset.split] }); render();
   });
   main.addEventListener("keydown", (e) => {
+    // Unterpunkt-Zeilen: Enter = neue Zeile darunter (statt Speichern), Rücktaste in leerer Zeile = Zeile weg.
+    const si = e.target.dataset && e.target.dataset.subi;
+    if (si != null && state.edPop && state.edPop.subs) {
+      const n = +si, L = state.edPop.subs;
+      if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (L.length < 20) { L.splice(n + 1, 0, { id: null, t: "" }); blurActive(); render(); focusSub(n + 1); } return; }
+      if (e.key === "Backspace" && e.target.value === "" && L.length) { e.preventDefault(); L.splice(n, 1); blurActive(); render(); focusSub(Math.max(0, n - 1)); return; }
+      return;
+    }
     const kind = e.target.dataset && e.target.dataset.split; if (!kind) return;
     const step = kind === "side" || kind === "remw" ? { ArrowLeft: 20, ArrowRight: -20 }[e.key] : { ArrowUp: 20, ArrowDown: -20 }[e.key];
     if (!step) return;
@@ -4577,6 +4602,7 @@ export function mount(container, opts = {}) {
     rememberDraft(el);
     if (el.id === "rhi") { state.rosterHi = el.value.slice(0, 40); return applyRosterHi(); }
     if (state.remPop && el.id === "rp-t") state.remPop.t = el.value;
+    if (el.dataset && el.dataset.subi != null && state.edPop && state.edPop.subs && state.edPop.subs[+el.dataset.subi]) state.edPop.subs[+el.dataset.subi].t = el.value;
     if (state.remPop && el.id === "rp-at") state.remPop.at = el.value;
     if (state.adjPop && el.id === "ad-t") state.adjPop.t = el.value;
     if (state.adjPop && el.id === "ad-r") state.adjPop.reason = el.value;

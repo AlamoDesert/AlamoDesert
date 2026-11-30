@@ -144,12 +144,18 @@ srv.listen(0, async () => {
   check(linkErr && li && li.link === "https://drive.google.com/file/d/test" && await q(p, ".edlink").count() >= 1, "Editor: Link an Aufgabe speichern (nur Web-Adressen)");
   // Unterpunkte (ab 1.28.8): eine Zeile = ein Punkt, gleicher Text behält seine ID, leer = keine Unterpunkte
   const subOf = () => p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")).master.plan.frueh.phases.flatMap(x => x.items).find(i => i.link).sub);
-  await q(p, "[data-editem]").first().click(); await step(); await q(p, "#ep-subs").fill("Halle\n\n Lounge "); await q(p, "#edpop button[type=submit]").click(); await step(300);
+  // Zeilen: „+ Unterpunkt“, Enter = neue Zeile, leere Zeile + Rücktaste = weg, × entfernt
+  await q(p, "[data-editem]").first().click(); await step(); await q(p, "[data-subadd]").click(); await step();
+  await q(p, '[data-subi="0"]').pressSequentially("Halle"); await q(p, '[data-subi="0"]').press("Enter"); await step();
+  await q(p, '[data-subi="1"]').pressSequentially("Lounge"); await q(p, '[data-subi="1"]').press("Enter"); await step();
+  await q(p, '[data-subi="2"]').press("Backspace"); await step();
+  const rowsOk = await q(p, "[data-subi]").count() === 2 && await q(p, "#edpop").count() === 1;
+  await q(p, "#edpop button[type=submit]").click(); await step(300);
   const su1 = await subOf();
-  await q(p, "[data-editem]").first().click(); await step(); await q(p, "#ep-subs").fill("Lounge\nAußen"); await q(p, "#edpop button[type=submit]").click(); await step(300);
+  await q(p, "[data-editem]").first().click(); await step(); await q(p, '[data-subdel="0"]').click(); await step(); await q(p, "[data-subadd]").click(); await q(p, '[data-subi="1"]').pressSequentially("Außen"); await q(p, "#edpop button[type=submit]").click(); await step(300);
   const su2 = await subOf();
-  check(su1 && su1.length === 2 && su1[1].t === "Lounge" && su2 && su2.length === 2 && su2[0].id === su1[1].id && su2[1].id !== su1[0].id && await q(p, ".edlist .badge").filter({ hasText: "2 Punkte" }).count() >= 1, "Editor: Unterpunkte speichern, gleicher Text behält seine ID");
-  await q(p, "[data-editem]").first().click(); await step(); await q(p, "#ep-subs").fill(""); await q(p, "#edpop button[type=submit]").click(); await step(300);
+  check(rowsOk && su1 && su1.length === 2 && su1[1].t === "Lounge" && su2 && su2.length === 2 && su2[0].id === su1[1].id && su2[1].id !== su1[0].id && await q(p, ".edsubs").count() >= 1, "Editor: Unterpunkte als Zeilen (Enter, Rücktaste, ×), IDs bleiben");
+  await q(p, "[data-editem]").first().click(); await step(); await q(p, '[data-subdel="1"]').click(); await step(); await q(p, '[data-subdel="0"]').click(); await step(); await q(p, "#edpop button[type=submit]").click(); await step(300);
   check(!(await subOf()), "Editor: leere Unterpunkte entfernen sie");
 
   // Abschnitt in die andere Schicht verschieben (und zurück), Abschnitt ausblenden
@@ -171,9 +177,13 @@ srv.listen(0, async () => {
     const o = cfg.master.plan.frueh.phases.find(x => x.id === "orga"), cp = cfg.base.spaet.phases.find(x => x.mirror === "orga");
     check(o && o.both === true && !cfg.master.plan.spaet.phases.some(x => x.mirror) && cp && cp.id === "orga__2" && cp.items.length === o.items.length && cp.items.every(i => i.id.endsWith("__2")) && cfg.weekday["6"].spaet.phases.some(x => x.mirror === "orga"), "Beide Schichten: Kopie mit eigenen IDs in der Spät-Vorlage (Mo–Fr und Sa+So)"); }
   await q(p, '[data-edshift="spaet"]').click(); await step();
-  check(await q(p, ".edphase.mirror").count() === 1, "Beide Schichten: Spät-Editor zeigt den Abschnitt als Verweis");
-  await q(p, ".edphase.mirror [data-edgo]").click(); await step();
-  check(await q(p, '[data-edshift="frueh"]').getAttribute("aria-pressed") === "true" && await q(p, '[data-edphase="orga"]').count() === 1, "Beide Schichten: Antippen springt zum Original");
+  check(await q(p, ".edphase.mirror").count() === 1, "Beide Schichten: Spät-Editor zeigt den Abschnitt");
+  // Direkt in der Spätschicht bearbeiten (ab 1.28.10): kein Wechsel zur Frühschicht, Änderung landet im Original
+  await q(p, '.edphase.mirror [data-edphase="orga"]').click(); await step(); await q(p, "#ep-t").fill("Orga beide"); await q(p, "#ep-t").press("Enter"); await step(300);
+  check(await q(p, '[data-edshift="spaet"]').getAttribute("aria-pressed") === "true" && (await master()).frueh.phases.find(x => x.id === "orga").title === "Orga beide", "Beide Schichten: in der Spätschicht bearbeiten, ohne Wechsel");
+  await q(p, '.edphase.mirror [data-edopen="orga"]').click(); await step(); await q(p, '.edphase.mirror [data-edadd="orga"]').click(); await q(p, "#ed-new").fill("Aus Spät angelegt"); await q(p, "#ed-new").press("Enter"); await step(300);
+  check((await master()).frueh.phases.find(x => x.id === "orga").items.some(i => i.t === "Aus Spät angelegt"), "Beide Schichten: Aufgabe in der Spätschicht anlegen");
+  await q(p, '[data-edshift="frueh"]').click(); await step();
   await q(p, '[data-edphase="orga"]').click(); await step(); await q(p, "#ep-shift").selectOption("frueh"); await q(p, "#ep-t").press("Enter"); await step(300);
   check(!(await p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")).base.spaet.phases.some(x => x.mirror))), "Beide Schichten: zurück auf eine Schicht entfernt die Kopie");
 
