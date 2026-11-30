@@ -600,7 +600,7 @@ export function mount(container, opts = {}) {
     month: {},           // date -> { checks, plan }
     names: {},
     expanded: new Set(),
-    subToggle: new Set(), // Aufgaben mit Unterpunkten, die von Hand zugeklappt sind
+    subToggle: new Set(), // Aufgaben mit Unterpunkten, die von Hand anders stehen als üblich (offen = zugeklappt, erledigt = aufgeklappt)
     confirm: null,       // zweistufiges Löschen
     mode: "loading",
     readOnly: false,
@@ -639,6 +639,9 @@ export function mount(container, opts = {}) {
   let ptrDown = false;   // Maus/Finger gedrückt in <main> – Neuzeichnen bis zum Loslassen aufschieben
   let scrolledOnce = false;
   let lastView = null, autoScrollCtx = "", lastViewStable = false; // Scroll-Positionen über Neuzeichnen hinweg (ab 1.28.20)
+  // Ab 1.28.21: zuletzt angetippte Zeile (bleibt nach dem Neuzeichnen an ihrer Bildschirmstelle) und letzte Bedienung (5 Min. Ruhe → mitlaufen).
+  let tapAnchor = null, lastTouch = Date.now(), delAskT = 0;
+  const IDLE_FOLLOW = 5 * 60000;
 
   // raw = ohne Schichtzeiten aus dem Dienstplan (für den Plan-Editor).
   // snap = festgehaltener Plan-Stand eines Tages: vergangene Tage behalten so Aufgaben und Prozente, auch wenn die Vorlagen später geändert werden.
@@ -1113,6 +1116,8 @@ export function mount(container, opts = {}) {
     const next = { ...state.checks, ...patch };
     for (const [k, v] of Object.entries(patch)) if (!v) delete next[k];
     state.checks = next;
+    // Alle Unterpunkte erledigt → zuklappen (ab 1.28.21): Hand-Umschaltung der betroffenen Aufgabe zurücksetzen.
+    for (const k of Object.keys(patch)) state.subToggle.delete(k);
     state.month = { ...state.month, [state.date]: { checks: next, plan: state.dayPlan, snap: state.daySnap } };
     // Abschnitt komplett (erledigt oder „entfällt“) → wieder zuklappen, auch wenn er vorher von Hand aufgeklappt wurde.
     const d = derive(P()), anyOn = Object.values(patch).some(Boolean);
@@ -1473,10 +1478,10 @@ export function mount(container, opts = {}) {
     const tag = (opts.showPhase ? `<span class="tag">${esc(item.phase.title)} · bis ${item.phase.to}</span>` : "") + (item.remind && (!c || item.remindAlways) ? `<span class="remtag" title="${item.remindAlways ? "Erinnerung als Popup, auch wenn schon erledigt" : "Erinnerung als Popup"}">${BELL_SVG}${esc(item.remind)}</span>` : "");
     // „entfällt“ sperrt den Haken für diesen Tag; nur „rückgängig“ gibt ihn wieder frei.
     const na = !!c && c.s === "na";
-    // Unterpunkte (Variante B, ab 1.28.8): ausgeklappt (ab 1.28.9 auch erledigt – nichts verrutscht); rechts Balken, Zähler und Pfeil zum Zuklappen.
+    // Unterpunkte (Variante B, ab 1.28.8): offen = ausgeklappt, alle erledigt = zugeklappt (ab 1.28.21); rechts Balken, Zähler und Pfeil zum Umschalten.
     const subs = item.sub || [], done = !!c && c.s === "done", subOn = (u) => done || !!state.checks[u.id];
     const nOn = subs.filter(subOn).length, part = subs.length && !c && nOn > 0;
-    const unfold = subs.length && !na && !state.subToggle.has(item.id);
+    const unfold = subs.length && !na && (!done !== state.subToggle.has(item.id));
     const fold = subs.length && !na ? `<button class="sfold${nOn === subs.length ? " full" : ""}" data-subfold="${esc(item.id)}" aria-expanded="${!!unfold}" aria-label="${unfold ? "Unterpunkte zuklappen" : "Unterpunkte aufklappen"}"><span class="sbar"><i style="width:${Math.round(nOn / subs.length * 100)}%"></i></span><span class="scnt">${nOn}/${subs.length}</span><svg class="schev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>` : "";
     const subHtml = unfold ? `<div class="sitems">${subs.map(u => `<button class="sitem${subOn(u) ? " on" : ""}" data-subid="${esc(u.id)}" data-subof="${esc(item.id)}" aria-pressed="${subOn(u)}"${na ? " disabled" : ""}><span class="box">${CHECK_SVG}</span><span class="slbl">${esc(u.t)}</span></button>`).join("")}</div>` : "";
     return `<li class="${cls}${subs.length ? " hassub" : ""}${part ? " part" : ""}">
@@ -3798,6 +3803,15 @@ export function mount(container, opts = {}) {
   function timesLabel(wk, we) {
     return wk.from === we.from && wk.to === we.to ? `täglich ${wk.from}–${wk.to}` : `Mo–Fr ${wk.from}–${wk.to} · Sa+So ${we.from}–${we.to}`;
   }
+  // Schnell löschen in der Plan-Liste (ab 1.28.21): × – erster Tipp fragt „Löschen?“, zweiter löscht. Anderswo tippen bricht ab.
+  const delBtn = (kind, id, home) => { const ask = state.edDelAsk && state.edDelAsk.id === id && state.edDelAsk.kind === kind && (state.edDelAsk.home || "") === home;
+    return `<button class="eddel${ask ? " ask" : ""}" data-eddel="${esc(id)}" data-edkind="${kind}"${home ? ` data-edhome="${home}"` : ""} aria-label="${ask ? "Wirklich löschen" : "Löschen"}" title="${ask ? "Nochmal tippen zum Löschen" : "Löschen"}">${ask ? "Löschen?" : "×"}</button>`; };
+  function quickDelete(kind, id, home) {
+    editMaster(m => {
+      if (kind === "item") { const k = edHome(m, "item", id), f = findItem(m, k, id); if (!f) return false; f.phase.items.splice(f.idx, 1); delete m.we.remind[id]; }
+      else { const k = home || state.edShift; const n = m.plan.always[k].length; m.plan.always[k] = m.plan.always[k].filter(a => a.id !== id); if (m.plan.always[k].length === n) return false; delete m.we.remind[id]; delete m.we.afrom[id]; }
+    });
+  }
   function renderEditor() {
     const m = getMaster(), key = state.edShift, s = m.plan[key], wes = m.we[key];
     const shiftTimes = timesLabel({ from: s.start, to: s.end }, { from: wes.start, to: wes.end });
@@ -3813,7 +3827,7 @@ export function mount(container, opts = {}) {
         const rem = i.remind ? `<span class="badge rem">${BELL_SVG}${esc(ia ? pointLabel(ia) : (moves ? "ca. " : "") + (i.remind === m.we.remind[i.id] ? i.remind : `${i.remind} / ${m.we.remind[i.id]}`))}${i.remindAlways ? " · immer" : ""}</span>` : "";
         return `<li data-id="${esc(i.id)}"${state.edNew === i.id ? ' class="new"' : ""}><span class="grip" data-grip="1" aria-hidden="true" title="Ziehen zum Sortieren">⋮⋮</span>
           <button class="edtxt${i.important ? " imp" : ""}" data-editem="${esc(i.id)}">${esc(i.t)}${i.link ? ` <span class="edlink" title="${esc(i.link)}">${LINK_SVG}${esc(linkHost(i.link))}</span>` : ""}${i.s ? `<small>${esc(i.s)}</small>` : ""}${i.sub ? `<span class="edsubs">${i.sub.map(u => `<span>${esc(u.t)}</span>`).join("")}</span>` : ""}</button>
-          ${p.both && i.only ? `<b class="sk ${i.only}">nur ${SHIFT_META[i.only].short}</b>` : ""}${i.optional ? '<span class="badge">darf entfallen</span>' : ""}${rem}</li>`;
+          ${p.both && i.only ? `<b class="sk ${i.only}">nur ${SHIFT_META[i.only].short}</b>` : ""}${i.optional ? '<span class="badge">darf entfallen</span>' : ""}${rem}${delBtn("item", i.id, "")}</li>`;
       }).join("");
       const add = state.edAdd === p.id
         ? `<form class="edadd" data-addto="${esc(p.id)}"><label for="ed-new">Neue Aufgabe</label><input class="in" id="ed-new" maxlength="200" autocomplete="off" placeholder="Text eingeben, Enter"><button class="btn primary" type="submit">Hinzufügen</button><button class="btn ghost" type="button" data-edaddclose="1">Fertig</button></form>`
@@ -3837,7 +3851,7 @@ export function mount(container, opts = {}) {
       const from = a.from ? `<span class="badge">ab ${esc(fa.anc === "t" ? pair(a.from, m.we.afrom[a.id] || a.from) : pointLabel(fa))}</span>` : "";
       const rem = a.remind ? `<span class="badge rem">${BELL_SVG}${esc(ra.anc === "t" ? pair(a.remind, m.we.remind[a.id] || a.remind) : pointLabel(ra))}${a.remindAlways ? " · immer" : ""}</span>`
         : a.kind === "rhythm" && a.remindOver !== false ? `<span class="badge rem">${BELL_SVG}wenn fällig</span>` : "";
-      return `<li data-id="${esc(a.id)}"><span class="grip" data-grip="1" aria-hidden="true" title="Ziehen zum Sortieren">⋮⋮</span><button class="edtxt${a.important ? " imp" : ""}" data-edalways="${esc(a.id)}"${own ? "" : ` data-edhome="${ok2}"`}>${esc(a.t)}</button>${a.both ? `<span class="ancb both" title="${own ? "Steht auch in der anderen Schicht" : `Angelegt in der ${SHIFT_META[ok2].label}`} – Änderungen gelten für beide">beide Schichten</span>` : ""}<span class="badge">${a.kind === "rhythm" ? `alle ${a.every} Min.` : KIND_LABEL[a.kind]}</span>${from}${rem}</li>`;
+      return `<li data-id="${esc(a.id)}"><span class="grip" data-grip="1" aria-hidden="true" title="Ziehen zum Sortieren">⋮⋮</span><button class="edtxt${a.important ? " imp" : ""}" data-edalways="${esc(a.id)}"${own ? "" : ` data-edhome="${ok2}"`}>${esc(a.t)}</button>${a.both ? `<span class="ancb both" title="${own ? "Steht auch in der anderen Schicht" : `Angelegt in der ${SHIFT_META[ok2].label}`} – Änderungen gelten für beide">beide Schichten</span>` : ""}<span class="badge">${a.kind === "rhythm" ? `alle ${a.every} Min.` : KIND_LABEL[a.kind]}</span>${from}${rem}${delBtn("always", a.id, own ? "" : ok2)}</li>`;
     }).join("");
     return `<div class="edtop"><h2>Aufgaben-Plan</h2><div class="seg" role="group" aria-label="Schicht">${seg}</div>
         <button class="btn" data-edshifttimes="1">Schichtzeiten: ${shiftTimes}</button></div>
@@ -4078,13 +4092,29 @@ export function mount(container, opts = {}) {
     const id = newId(SHIFT_META[key].prefix);
     if (editMaster(m => { const p = findPhase(m, key, pid); if (!p) return false; p.items.push({ id, t, s: "", important: false, optional: false }); })) {
       // Fokus erst lösen, sonst schiebt render() das Neuzeichnen auf: neue Aufgabe unsichtbar, Text bliebe stehen (Enter = doppelt).
-      blurActive(); state.edNew = id; render();
+      // Neue Aufgabe kurz grün markieren; die Markierung blendet aus (CSS) und gilt nur für dieses Neuzeichnen.
+      blurActive(); state.edNew = id; render(); setTimeout(() => { if (state.edNew === id) state.edNew = null; }, 2500);
       const inp = $("ed-new"); if (inp) { inp.value = ""; inp.focus(); }
     }
   }
   // Sortieren per Ziehen am Griff ⋮⋮ (Maus und Touch); gespeichert wird die neue Reihenfolge beim Loslassen.
   // Sortieren am Griff. Aufgaben (ab 1.28.19) auch in einen anderen Abschnitt: in dessen offene Liste ziehen oder auf den Kopf
   // eines zugeklappten Abschnitts fallen lassen (`.droptarget`); am Rand der scrollenden Spalte wird mitgescrollt.
+  // Weiche Bewegung (ab 1.28.21): andere Zeilen gleiten an ihren neuen Platz (FLIP), aus bei „Bewegung reduzieren“.
+  const reduceMotion = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  function flipRows(rows, mutate) {
+    if (reduceMotion()) return mutate();
+    const before = new Map(rows.map(x => [x, x.getBoundingClientRect().top]));
+    mutate();
+    const zf = zoomFactor();
+    for (const x of rows) {
+      const d = (before.get(x) - x.getBoundingClientRect().top) / zf;
+      if (Math.abs(d) < 1) continue;
+      x.style.transition = "none"; x.style.transform = `translateY(${d}px)`;
+      requestAnimationFrame(() => { x.style.transition = "transform .16s ease-out"; x.style.transform = ""; });
+    }
+  }
+  function landed(sel) { const el = main.querySelector(sel); if (el && !reduceMotion()) { el.classList.add("landed"); setTimeout(() => el.classList.remove("landed"), 900); } }
   function startSort(e, grip) {
     const li = grip.closest("li"), ul0 = li && li.parentElement;
     if (!ul0 || !ul0.dataset.list) return;
@@ -4105,12 +4135,12 @@ export function mount(container, opts = {}) {
           const list = card.querySelector('ul.edlist[data-list^="phase:"]');
           if (!list) { setDrop(card); return; }
           setDrop(null);
-          if (list !== ul) { ul = list; ul.appendChild(li); }
+          if (list !== ul) { const rows = [...main.querySelectorAll("ul.edlist > li")].filter(x => x !== li); flipRows(rows, () => { ul = list; ul.appendChild(li); }); }
         }
       }
       const sibs = [...ul.children].filter(x => x !== li);
       const after = sibs.find(x => { const r = x.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
-      if (after) { if (li.nextElementSibling !== after) ul.insertBefore(li, after); } else if (ul.lastElementChild !== li) ul.appendChild(li);
+      if (after) { if (li.nextElementSibling !== after) flipRows(sibs, () => ul.insertBefore(li, after)); } else if (ul.lastElementChild !== li) flipRows(sibs, () => ul.appendChild(li));
     };
     const up = () => {
       doc.removeEventListener("pointermove", move); doc.removeEventListener("pointerup", up); doc.removeEventListener("pointercancel", up);
@@ -4132,7 +4162,7 @@ export function mount(container, opts = {}) {
           moved = { t: it.t, to: dp.title };
         });
         if (ok && moved) { state.edOpen.add(dst); toast(`„${moved.t}“ ist jetzt in „${moved.to}“`); }
-        render();
+        render(); landed(`ul.edlist > li[data-id="${CSS.escape(id)}"]`);
         return;
       }
       const ids = [...ul.children].map(x => x.dataset.id), list = ul.dataset.list, key = list === "always" ? state.edShift : edHome(getMaster(), "phase", list.slice(6));
@@ -4145,7 +4175,7 @@ export function mount(container, opts = {}) {
         if (next.length !== arr.length || next.every((x, i) => x === arr[i])) return false;
         arr.splice(0, arr.length, ...next);
       });
-      render();
+      render(); landed(`ul.edlist > li[data-id="${CSS.escape(li.dataset.id)}"]`);
     };
     doc.addEventListener("pointermove", move); doc.addEventListener("pointerup", up); doc.addEventListener("pointercancel", up);
   }
@@ -4287,6 +4317,30 @@ export function mount(container, opts = {}) {
       if (el.id === "ep-kind" || el.id === "ep-rem" || el.id === "ep-from" || el.classList.contains("ancsel")) el.dispatchEvent(new Event("change", { bubbles: true }));
     }
   }
+  // Angetippte Zeile merken: Selektoren vom genauesten zum gröbsten (Unterpunkt → Aufgabe → Abschnitt) samt Bildschirm-Position.
+  const ANCHOR_ATTR = ["data-subid", "data-id", "data-log", "data-remcheck", "data-trctl", "data-toggle", "data-jump"];
+  function anchorOf(t) {
+    if (!t || !t.closest) return null;
+    // Aufgaben mit Uhrzeit stehen doppelt (Abschnitt und Karte rechts): Karten rechts mit „.tllane“, sonst ohne .rmain.
+    const sels = [];
+    for (let el = t; el && el !== main; el = el.parentElement) {
+      const lane = !!el.closest(".tllane");
+      for (const a of ANCHOR_ATTR) if (el.hasAttribute && el.hasAttribute(a)) sels.push(`${lane ? ".tllane " : ""}[${a}="${CSS.escape(el.getAttribute(a))}"]${lane ? "" : ":not(.rmain)"}`);
+      if (el.dataset && el.dataset.subof) sels.push(`[data-id="${CSS.escape(el.dataset.subof)}"]:not(.rmain)`);
+      if (el.id && /^phase-/.test(el.id)) sels.push("#" + CSS.escape(el.id));
+    }
+    // Rückfall: der nächste Abschnitt darunter (klappt der angetippte ganz zu, bleibt der folgende stehen).
+    const st = t.closest(".stop"), all = [...main.querySelectorAll(".stop[id], .tllater, .tldone")];
+    const nx = st ? all[all.indexOf(st) + 1] : null;
+    if (nx && nx.id) sels.push("#" + CSS.escape(nx.id));
+    else if (nx && nx.dataset && nx.dataset.toggle) sels.push(`[data-toggle="${CSS.escape(nx.dataset.toggle)}"]`);
+    const list = sels.map(sel => { const el = main.querySelector(sel); return el ? { sel, top: el.getBoundingClientRect().top } : null; }).filter(Boolean);
+    return list.length ? { list, at: Date.now() } : null;
+  }
+  function scrollerOf(el) {
+    for (let x = el && el.parentElement; x && x !== main.parentElement; x = x.parentElement) { const st = getComputedStyle(x); if (/(auto|scroll)/.test(st.overflowY) && x.scrollHeight > x.clientHeight) return x; }
+    return null;
+  }
   function render() {
     const active = root.activeElement;
     const typing = active && $("main").contains(active) && (active.tagName === "TEXTAREA" || (active.tagName === "INPUT" && !["checkbox", "radio", "file", "button", "submit"].includes(active.type)));
@@ -4316,7 +4370,18 @@ export function mount(container, opts = {}) {
       else renderPicker();
     }
     maybeRemind();
-    if (v === "schicht") { placeNow(); scrollToNow(); }
+    if (v === "schicht") placeNow();
+    // Angetippte Zeile (bis 5 s nach dem Tippen) wieder an dieselbe Bildschirmstelle – auch wenn darüber etwas auf- oder zuklappt.
+    // Erst nach placeNow: die Karten im Erinnerungs-Bereich bekommen ihre Höhe dort.
+    if (keep && tapAnchor && Date.now() - tapAnchor.at < 5000) {
+      for (const a of tapAnchor.list) {
+        const hit = main.querySelector(a.sel); if (!hit) continue;
+        const d = hit.getBoundingClientRect().top - a.top, sc = scrollerOf(hit);
+        if (Math.abs(d) > 1) { if (sc) sc.scrollTop += d; else window.scrollBy(0, d); }
+        break;
+      }
+    }
+    if (v === "schicht") scrollToNow();
     if (v === "dienst") applyRosterHi();
   }
   // ---------- Erstattung (Check-in-Erstattung) ----------
@@ -4368,11 +4433,11 @@ export function mount(container, opts = {}) {
     const ctx = `${state.date}|${state.shiftSel || ""}|${(currentPerson() || {}).id || ""}`;
     if (ctx === autoScrollCtx && lastViewStable) return;
     autoScrollCtx = ctx;
-    // Erster offener Abschnitt (überfällig oder aktuell) in Zeitreihenfolge.
-    const el = root.querySelector(".stop.is-late, .stop.is-now");
+    // Erster offener Abschnitt (überfällig oder aktuell) in Zeitreihenfolge; dazwischen (kein Abschnitt läuft) die Jetzt-Linie.
+    const el = root.querySelector(".stop.is-late, .stop.is-now") || root.querySelector("#tl-now:not([hidden])");
     if (!el) return;
     const board = root.querySelector(".board");
-    if (board && board.scrollHeight > board.clientHeight) board.scrollTop = Math.max(0, el.offsetTop - board.offsetTop - 8);
+    if (board && board.scrollHeight > board.clientHeight) board.scrollTop = Math.max(0, board.scrollTop + (el.getBoundingClientRect().top - board.getBoundingClientRect().top) / zoomFactor() - (el.id === "tl-now" ? 40 : 8));
     else if (!scrolledOnce) {
       const head = root.querySelector("header.top");
       if (head) host.style.setProperty("--rz-head", head.offsetHeight + 8 + "px");
@@ -4656,6 +4721,11 @@ export function mount(container, opts = {}) {
     if (t.dataset.date) { const sh = t.dataset.shift; if (state.view === "monat") state.backTo = "monat"; goDate(t.dataset.date); state.view = "schicht"; state.shiftSel = sh; render(); return; }
     if (t.dataset.backto) { const to = state.backTo; state.backTo = null; setView(to || "schicht"); return; }
     const stamp = (s) => ({ s, by: actorId(), at: new Date().toISOString() });
+    if (t.dataset.eddel) {
+      const d = { id: t.dataset.eddel, kind: t.dataset.edkind, home: t.dataset.edhome || "" }, a = state.edDelAsk;
+      if (a && a.id === d.id && a.kind === d.kind && a.home === d.home) { state.edDelAsk = null; quickDelete(d.kind, d.id, d.home); render(); return; }
+      state.edDelAsk = d; clearTimeout(delAskT); delAskT = setTimeout(() => { if (state.edDelAsk === d) { state.edDelAsk = null; render(); } }, 4000); render(); return;
+    }
     if (t.dataset.trctl) { if (needPerson()) return; snoozeTaskRem(t.dataset.trctl, 24 * 3600000); render(); return; }
     if (t.dataset.subfold) { const id = t.dataset.subfold; state.subToggle.has(id) ? state.subToggle.delete(id) : state.subToggle.add(id); render(); return; }
     if (t.dataset.subid) return toggleSub(t.dataset.subof, t.dataset.subid, stamp("done"));
@@ -4751,7 +4821,10 @@ export function mount(container, opts = {}) {
   });
   // Aufgeschobenes Neuzeichnen erst, wenn keine Taste/Maus mehr gedrückt ist: Sonst ersetzt render() den Knopf zwischen
   // Drücken und Loslassen (z. B. „Speichern“ im Fenster), der Klick geht verloren und die Eingabe ist weg.
-  main.addEventListener("pointerdown", () => { ptrDown = true; }, true);
+  main.addEventListener("pointerdown", (e) => { ptrDown = true; tapAnchor = anchorOf(e.target); }, true);
+  // „Löschen?“ am × gilt nur bis zum nächsten Tipp woanders.
+  main.addEventListener("click", (e) => { if (state.edDelAsk && !(e.target.closest && e.target.closest("[data-eddel]"))) { state.edDelAsk = null; if (!(e.target.closest && e.target.closest("button"))) render(); } }, true);
+  for (const ev of ["pointerdown", "keydown", "wheel", "touchmove"]) main.addEventListener(ev, () => { lastTouch = Date.now(); }, { capture: true, passive: true });
   // Leitungsbereich: jede Aktion (Tippen, Klicken) verlängert die 10 Minuten – sonst sperrte er mitten in einer längeren Eingabe.
   const keepUnlocked = () => { if (state.unlockedUntil > Date.now()) state.unlockedUntil = Date.now() + 10 * 60000; };
   for (const ev of ["pointerdown", "keydown", "input", "wheel"]) main.addEventListener(ev, keepUnlocked, { capture: true, passive: true });
@@ -4784,7 +4857,11 @@ export function mount(container, opts = {}) {
   // Uhr, Fälligkeiten und „mitlaufende" Spalten jede Minute aktualisieren (nur Anzeige).
   timers.push(setInterval(() => {
     if (["plan", "monat", "admin", "pin", "dienst", "zeiten"].includes(state.view)) { renderHeader(); maybeAskPerson(); maybeRemind(); }
-    else { render(); if (state.view === "schicht") placeNow(); }
+    else {
+      // 5 Minuten niemand an der App → Fahrplan läuft wieder mit (springt zum laufenden Abschnitt).
+      if (state.view === "schicht" && Date.now() - lastTouch >= IDLE_FOLLOW) { autoScrollCtx = ""; scrolledOnce = false; tapAnchor = null; }
+      render(); if (state.view === "schicht") placeNow();
+    }
   }, 30000));
 
   // ---------- Start ----------

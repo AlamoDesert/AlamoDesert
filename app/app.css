@@ -527,7 +527,8 @@ ul.edlist { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(-
 ul.edlist:empty { border-top: 0 }
 ul.edlist li { display: flex; align-items: center; gap: 10px; padding: 4px 12px 4px 6px; border-top: 1px solid var(--line); background: var(--surface) }
 ul.edlist li:first-child { border-top: 0 }
-ul.edlist li.new { background: var(--done-soft) }
+ul.edlist li.new { animation: rznew 2.4s ease-out forwards }
+@keyframes rznew { 0%, 40% { background: var(--done-soft) } 100% { background: var(--surface) } }
 ul.edlist li.dragging { box-shadow: 0 6px 20px rgba(0, 0, 0, .18); position: relative; z-index: 2 }
 .grip { flex: none; width: 30px; height: 40px; display: grid; place-items: center; color: var(--na); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none }
 .edtxt { flex: 1; min-width: 0; border: 0; background: none; text-align: left; padding: 9px 0; font-size: 16px; min-height: 44px }
@@ -1051,3 +1052,15 @@ li.na .check > .who { color: var(--na) }
 .tllane-h { flex-wrap: wrap; row-gap: 4px } .tlh-r { flex-wrap: wrap; justify-content: flex-end } .tlradd { white-space: nowrap }
 /* 1.28.19 Aufgabe in einen zugeklappten Abschnitt ziehen */
 .edphase.droptarget { box-shadow: 0 0 0 2px var(--accent); background: var(--accent-soft) }
+/* 1.28.21 Schnell löschen (× → „Löschen?“) und weiche Bewegung beim Sortieren */
+.eddel { flex: none; margin-left: auto; min-width: 30px; height: 30px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 0 6px; cursor: pointer }
+.edlist li .badge + .eddel, .edlist li .sk + .eddel, .edlist li .ancb + .eddel { margin-left: 4px }
+.eddel:hover { background: var(--surface-2); color: var(--warn) }
+.eddel.ask { background: var(--warn); color: #fff; font-size: 13px; font-weight: 700; padding: 0 10px }
+ul.edlist > li.landed { animation: rzland .9s ease-out }
+@keyframes rzland { from { background: var(--accent-soft) } to { background: transparent } }
+@media (prefers-reduced-motion: reduce) { ul.edlist > li.landed { animation: none } }
+/* Schmale Listen: Text behält Platz, Marken und × brechen in die nächste Zeile um */
+ul.edlist li { flex-wrap: wrap }
+ul.edlist li .edtxt { flex: 1 1 150px }
+@media (prefers-reduced-motion: reduce) { ul.edlist li.new { animation: none } }

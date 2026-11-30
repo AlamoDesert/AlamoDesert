@@ -229,6 +229,15 @@ srv.listen(0, async () => {
     await drag(row, await q(p, `.edphase[data-pid="${p0}"] ul.edlist > li`).first().boundingBox(), -12);
     const mp2 = (await master()).frueh.phases;
     check(inNew && mp2.find(x => x.id === p0).items[0].id === iid && !mp2.find(x => x.id === p1).items.some(i => i.id === iid), "Editor: Aufgabe in anderen Abschnitt ziehen und zurück"); }
+  // Schnell löschen (ab 1.28.21): × fragt „Löschen?“, erst der zweite Tipp löscht; Tipp daneben bricht ab
+  { await q(p, "[data-edadd]").first().click(); await q(p, "#ed-new").fill("Wegwerf-Aufgabe"); await q(p, "#ed-new").press("Enter"); await step(300); await q(p, "[data-edaddclose]").click().catch(() => {}); await step();
+    const row = () => q(p, "ul.edlist > li").filter({ hasText: "Wegwerf-Aufgabe" });
+    await row().locator("[data-eddel]").click(); await step();
+    const asked = (await row().locator("[data-eddel]").innerText()).includes("Löschen?");
+    await q(p, ".edtop h2").click(); await step();
+    const cancelled = (await row().locator("[data-eddel]").innerText()).trim() === "×";
+    await row().locator("[data-eddel]").click(); await step(); await row().locator("[data-eddel]").click(); await step(300);
+    check(asked && cancelled && await row().count() === 0 && !JSON.stringify(await master()).includes("Wegwerf-Aufgabe"), "Editor: × löscht erst nach zweitem Tipp"); }
 
   // Team: Enter legt an, Feld wird leer
   await q(p, '[data-view="admin"]').click(); await step();
