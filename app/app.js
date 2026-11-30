@@ -1696,9 +1696,14 @@ export function mount(container, opts = {}) {
     for (const [id, r] of own) if (!r.done || showDone) lane.push({ m: toMin(r.at), done: !!r.done, html: `<div class="tlrchip own${r.done ? " done" : toMin(r.at) <= ctx ? " due" : ""}" data-at="${toMin(r.at)}">
         <button class="rmain" data-remcheck="${esc(id)}" aria-pressed="${!!r.done}" title="${r.done ? "Wieder öffnen" : "Abhaken"}" ${canRem ? "" : "disabled"}><span class="box">${CHECK_SVG}</span><span class="rtxt"><b>${esc(r.at)}</b> ${short(r.t)}</span></button>
         ${canRem && !r.done && canChangeRem(r) ? `<button class="ricon" data-remedit="${esc(id)}" aria-label="Erinnerung ändern" title="Ändern">${PEN_SVG}</button>` : ""}${canRem && canChangeRem(r) ? `<button class="ricon rdel" data-remdel="${esc(id)}" aria-label="Erinnerung löschen" title="Löschen">×</button>` : ""}</div>` });
-    for (const { p } of sts) for (const i of p.items) if (i.remind && !state.checks[i.id]) lane.push({ m: toMin(i.remind), html: `<div class="tlrchip item${toMin(i.remind) <= ctx ? " due" : ""}" data-at="${toMin(i.remind)}">
-        <button class="rmain" data-id="${esc(i.id)}" aria-pressed="false" title="Aufgabe abhaken" ${canRem ? "" : "disabled"}><span class="box">${CHECK_SVG}</span><span class="rtxt"><b>${BELL_SVG}${esc(i.remind)}</b> ${short(i.t)}</span></button>
+    // Aufgaben mit Erinnerung: offen sichtbar; mit „immer“ (remindAlways) bleiben sie nach dem Abhaken stehen (ab 1.28.16), grau mit Haken.
+    for (const { p } of sts) for (const i of p.items) {
+      const ck = state.checks[i.id], dn = !!ck && ck.s === "done";
+      if (!i.remind || (ck && !(dn && i.remindAlways))) continue;
+      lane.push({ m: toMin(i.remind), done: dn, html: `<div class="tlrchip item${dn ? " done" : toMin(i.remind) <= ctx ? " due" : ""}" data-at="${toMin(i.remind)}">
+        <button class="rmain" data-id="${esc(i.id)}" aria-pressed="${dn}" title="${dn ? `Erledigt – zur Sicherheit erinnert es trotzdem um ${esc(i.remind)}` : "Aufgabe abhaken"}" ${canRem ? "" : "disabled"}><span class="box">${CHECK_SVG}</span><span class="rtxt"><b>${BELL_SVG}${esc(i.remind)}</b> ${short(i.t)}</span></button>
         <button class="ricon" data-jump="phase-${esc(p.id)}" aria-label="Zur Aufgabe im Abschnitt ${esc(p.title)}" title="Zur Aufgabe">${JUMP_SVG}</button></div>` });
+    }
     // Regelmäßiges (ab 1.27): der nächste Termin steht als Karte im Erinnerungs-Bereich; Haken = erledigt, die Karte springt zur nächsten Zeit.
     for (const a of plan.always[key]) {
       if (a.kind !== "rhythm") continue;

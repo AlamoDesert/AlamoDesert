@@ -2,6 +2,9 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.16 – 30.11.2026
+- Aufgaben mit Erinnerung „immer – auch wenn schon erledigt“: Nach dem Abhaken bleibt die Erinnerung rechts stehen (abgehakt und grau), bis zur Uhrzeit das Fenster „Zur Sicherheit“ kommt.
+
 ## 1.28.15 – 30.11.2026
 - „Gilt für“: In Abschnitten für beide Schichten lässt sich jede Aufgabe auf „Nur Früh“ oder „Nur Spät“ stellen. Jede Schicht sieht im Fahrplan nur ihre Punkte; Zähler und Auschecken zählen nur diese. Im Plan zeigt eine Marke „nur Früh/Spät“, wer was macht.
 - Einheitlichere Bedienung: „Schicht“ im Abschnitt- und Erinnerungs-Fenster ist jetzt ein Umschalter (Früh / Spät / Beide Schichten) wie „Gilt für“ und der Früh/Spät-Umschalter im Fahrplan. „Beide Schichten“ sieht in Listen und Abschnitts-Köpfen gleich aus.
