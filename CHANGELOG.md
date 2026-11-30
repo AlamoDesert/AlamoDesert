@@ -2,6 +2,9 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.6 – 30.11.2026
+- Abschnitte in beiden Schichten: Im Abschnitt-Fenster unter „Schicht“ „Beide Schichten“ wählen. Der Abschnitt steht dann in Früh und Spät, jede Schicht hakt selbst ab. Zeiten richten sich nach der jeweiligen Schicht (z. B. „erste ½ Std. nach Beginn“). Gepflegt wird er an einer Stelle; in der anderen Schicht steht im Aufgaben-Plan ein Verweis.
+
 ## 1.28.5 – 30.11.2026
 - Aufgaben-Plan › Abschnitt: „von“ und „bis“ haben je einen eigenen Bezug – nach Beginn, vor Schluss, vor oder nach Sonnenuntergang. Beispiel: von 1 Std. nach Beginn bis ½ Std. vor Sonnenuntergang. „Feste Uhrzeit“ bleibt als eigene Wahl.
 

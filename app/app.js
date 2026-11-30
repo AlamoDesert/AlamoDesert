@@ -526,7 +526,7 @@ export function mount(container, opts = {}) {
         // anc „m“ (ab 1.28.5): von und bis mit eigenem Bezug (aa/ba = s/e/u). Ältere Versionen kennen „m“ nicht und leiten aus from/to ab.
         const an = p.anc === "t" ? { anc: "t" } : p.anc === "m" && relAnc(p.aa) && relAnc(p.ba) && p.aa !== p.ba && offOk(p.a) && offOk(p.b) ? { anc: "m", aa: p.aa, a: p.a, ba: p.ba, b: p.b }
           : ANC.includes(p.anc) && offOk(p.a) && offOk(p.b) && p.a !== p.b ? { anc: p.anc, a: p.a, b: p.b } : {};
-        return { id: ID_RE.test(p.id) ? p.id : newId("p"), title: str(p.title, 60).trim() || "Abschnitt", from: p.from, to: p.to, hint: str(p.hint, 80), ...an, ...(p.off === true ? { off: true } : {}), items };
+        return { id: ID_RE.test(p.id) ? p.id : newId("p"), title: str(p.title, 60).trim() || "Abschnitt", from: p.from, to: p.to, hint: str(p.hint, 80), ...an, ...(p.off === true ? { off: true } : {}), ...(p.both === true ? { both: true } : {}), ...(ID_RE.test(p.mirror || "") ? { mirror: p.mirror } : {}), items };
       }).filter(Boolean);
       out[key] = {
         start: TIME_RE.test(s.start) ? s.start : def.start,
@@ -3575,9 +3575,32 @@ export function mount(container, opts = {}) {
     return { plan, we };
   }
   // Plan für Mo–Fr ("wk") oder Sa+So ("we") aus dem gemeinsamen Plan bauen.
+  // Abschnitte „in beiden Schichten“ (ab 1.28.6): im Aufgaben-Plan einmal (Heimat-Schicht, both: true), in den Vorlagen
+  // zusätzlich als Kopie in der anderen Schicht – eigene IDs (Suffix „__2“), damit jede Schicht eigene Haken hat; mirror = ID des Originals.
+  // Zeiten der Kopie aus den Bezügen mit Beginn/Schluss der anderen Schicht. Ältere Versionen sehen einen normalen Abschnitt.
+  const mirrorId = (id) => id.slice(0, 57) + "__2";
+  const otherKey = (k) => KEYS.find(x => x !== k);
+  function addMirrors(plan) {
+    const U = sunsetMin(isoDate(new Date()));
+    const src = KEYS.flatMap(k => plan[k].phases.filter(p => p.both && !p.mirror).map(p => [k, p]));
+    for (const [k, p] of src) {
+      const o = otherKey(k), so = plan[o], S2 = toMin(so.start), E2 = toMin(so.end), an = phaseAnchor(p, plan[k]);
+      const t = an.anc === "t" ? { from: p.from, to: p.to } : phaseTimes(an, S2, E2, p, U), d = toMin(t.from) - toMin(p.from);
+      const items = p.items.map(i => {
+        const x = { ...clone(i), id: mirrorId(i.id) };
+        if (i.remind) x.remind = relAnc(i.ra) ? pointTime(pointAnchor(i.ra, i.rm, i.remind, plan[k]), S2, E2, i.remind, U) : i.ra === "t" || an.anc === "t" ? i.remind : fmtMin(clampDay(toMin(i.remind) + d));
+        return x;
+      });
+      const copy = { ...clone(p), id: mirrorId(p.id), mirror: p.id, from: t.from, to: t.to, items };
+      delete copy.both;
+      so.phases.push(copy);
+    }
+    for (const k of KEYS) plan[k].phases = sortPhases(plan[k].phases);
+    return plan;
+  }
   function materialize(master, which) {
     const plan = clone(master.plan);
-    if (which !== "we") return plan;
+    if (which !== "we") return addMirrors(plan);
     for (const k of KEYS) {
       for (const p of plan[k].phases) {
         const t = master.we.phases[p.id]; if (t) { p.from = t.from; p.to = t.to; }
@@ -3590,12 +3613,14 @@ export function mount(container, opts = {}) {
       plan[k].start = master.we[k].start; plan[k].end = master.we[k].end;
       fitShift(plan[k]);
     }
-    return plan;
+    return addMirrors(plan);
   }
   // Erster Start des neuen Editors: bisherige Vorlagen zusammenführen (Montag = Zeiten Mo–Fr, Samstag = Zeiten Sa+So).
   // Aufgaben, die es bisher nur an einem Tag gab, gelten danach an allen Tagen.
   function masterFromTemplates() {
-    const wk = clone(resolvePlan(dateForWeekday(1), null, true).plan), sat = resolvePlan(dateForWeekday(6), null, true).plan;
+    const wk = clone(resolvePlan(dateForWeekday(1), null, true).plan), sat = clone(resolvePlan(dateForWeekday(6), null, true).plan);
+    // Kopien von Abschnitten „in beiden Schichten“ entstehen beim Speichern neu – nicht als eigene Abschnitte übernehmen.
+    for (const pl of [wk, sat]) for (const k of KEYS) pl[k].phases = pl[k].phases.filter(p => !p.mirror);
     const we = { phases: {}, remind: {} };
     for (const k of KEYS) {
       we[k] = { start: sat[k].start, end: sat[k].end };
@@ -3709,7 +3734,13 @@ export function mount(container, opts = {}) {
     const m = getMaster(), key = state.edShift, s = m.plan[key], wes = m.we[key];
     const shiftTimes = timesLabel({ from: s.start, to: s.end }, { from: wes.start, to: wes.end });
     const seg = KEYS.map(k => `<button class="segbtn${k === key ? " on" : ""}" data-edshift="${k}" aria-pressed="${k === key}">${SHIFT_META[k].label}</button>`).join("");
-    const phases = s.phases.map(p => {
+    // Abschnitte „in beiden Schichten“ aus der anderen Schicht: kompakt, Antippen springt zum Original.
+    const ok2 = otherKey(key), U0 = sunsetMin(state.date);
+    const mirrors = m.plan[ok2].phases.filter(p => p.both).map(p => {
+      const an = phaseAnchor(p, m.plan[ok2]), t = an.anc === "t" ? p : phaseTimes(an, toMin(s.start), toMin(s.end), p, U0);
+      return { from: toMin(t.from), html: `<section class="card edphase mirror${p.off ? " off" : ""}"><div class="edhead"><button class="edtoggle" data-edgo="${ok2}:${esc(p.id)}" title="Wird in der ${SHIFT_META[ok2].label} gepflegt – antippen zum Bearbeiten"><span class="ttl">${esc(p.title)}</span><span class="ancb both">beide Schichten</span><span class="tm">${an.anc === "t" ? timesLabel(p, m.we.phases[p.id]) : anchorLabel(an, p)}</span><span class="cnt">${p.items.length} ${p.items.length === 1 ? "Aufgabe" : "Aufgaben"} · in der ${SHIFT_META[ok2].label} bearbeiten ›</span></button></div></section>` };
+    });
+    const phaseList = s.phases.map(p => {
       const open = state.edOpen.has(p.id) || state.edAdd === p.id, pan = phaseAnchor(p, s);
       const rows = p.items.map(i => {
         const ia = relAnc(i.ra) ? pointAnchor(i.ra, i.rm, i.remind, s) : null, moves = !ia && i.ra !== "t" && pan.anc !== "t";
@@ -3722,11 +3753,12 @@ export function mount(container, opts = {}) {
         ? `<form class="edadd" data-addto="${esc(p.id)}"><label for="ed-new">Neue Aufgabe</label><input class="in" id="ed-new" maxlength="200" autocomplete="off" placeholder="Text eingeben, Enter"><button class="btn primary" type="submit">Hinzufügen</button><button class="btn ghost" type="button" data-edaddclose="1">Fertig</button></form>`
         : `<button class="addrow" data-edadd="${esc(p.id)}">+ Aufgabe</button>`;
       return `<section class="card edphase${p.off ? " off" : ""}">
-        <div class="edhead"><button class="edtoggle" data-edopen="${esc(p.id)}" aria-expanded="${open}"><span class="ttl">${esc(p.title)}</span>${p.off ? '<span class="ancb offb">ausgeblendet</span>' : ""}<span class="ancb${pan.anc === "t" ? " fixed" : sunPhase(pan) ? " sun" : ""}">${ANC_NAME[pan.anc]}</span><span class="tm">${pan.anc === "t" ? timesLabel(p, m.we.phases[p.id]) : anchorLabel(pan, p)}</span>${open ? "" : `<span class="cnt">${p.items.length} ${p.items.length === 1 ? "Aufgabe" : "Aufgaben"} ›</span>`}</button>
+        <div class="edhead"><button class="edtoggle" data-edopen="${esc(p.id)}" aria-expanded="${open}"><span class="ttl">${esc(p.title)}</span>${p.off ? '<span class="ancb offb">ausgeblendet</span>' : ""}${p.both ? '<span class="ancb both">beide Schichten</span>' : ""}<span class="ancb${pan.anc === "t" ? " fixed" : sunPhase(pan) ? " sun" : ""}">${ANC_NAME[pan.anc]}</span><span class="tm">${pan.anc === "t" ? timesLabel(p, m.we.phases[p.id]) : anchorLabel(pan, p)}</span>${open ? "" : `<span class="cnt">${p.items.length} ${p.items.length === 1 ? "Aufgabe" : "Aufgaben"} ›</span>`}</button>
           <button class="btn ghost sm" data-edphase="${esc(p.id)}">Abschnitt bearbeiten</button></div>
         ${open ? `<ul class="edlist" data-list="phase:${esc(p.id)}">${rows}</ul>${add}` : ""}
       </section>`;
-    }).join("");
+    });
+    const phases = s.phases.map((p, i) => ({ from: toMin(p.from), html: phaseList[i] })).concat(mirrors).map((x, i) => [x, i]).sort((a, b) => (a[0].from - b[0].from) || (a[1] - b[1])).map(x => x[0].html).join("");
     const pair = (wk, we) => wk === we ? wk : `${wk} / ${we}`;
     const always = m.plan.always[key].map(a => {
       const fa = a.from ? pointAnchor(a.fa, a.fm, a.from, s, a.t) : null, ra = a.remind ? pointAnchor(a.ra, a.rm, a.remind, s, a.t) : null;
@@ -3787,7 +3819,7 @@ export function mount(container, opts = {}) {
           <b>Mo–Fr</b>${timeIn("ep-wkf", d.wk.from, "Mo–Fr von")}${timeIn("ep-wkt", d.wk.to, "Mo–Fr bis")}
           <b>Sa + So</b>${timeIn("ep-wef", d.we.from, "Sa+So von")}${timeIn("ep-wet", d.we.to, "Sa+So bis")}</div>
         <p class="hint">Zeiten sind Richtwerte („ca.“). Beginn = Einchecken, Schluss = Dienstplan – beides heute im Tagesablauf änderbar.</p>
-        <div class="ancrow">${fld("Schicht", `<select class="in" id="ep-shift">${KEYS.map(k => `<option value="${k}"${k === key ? " selected" : ""}>${SHIFT_META[k].label}</option>`).join("")}</select>`)}</div>
+        <div class="ancrow">${fld("Schicht", `<select class="in" id="ep-shift">${KEYS.map(k => `<option value="${k}"${k === key && !(p && p.both) ? " selected" : ""}>${SHIFT_META[k].label}</option>`).join("")}<option value="both"${p && p.both ? " selected" : ""}>Beide Schichten – jede hakt selbst ab</option></select>`)}</div>
         <div class="checks"><label><input type="checkbox" id="ep-off" ${p && p.off ? "checked" : ""}> Ausblenden – bleibt im Plan, erscheint aber nicht im Fahrplan</label></div>`, !!p, n ? `Mit ${n} ${n === 1 ? "Aufgabe" : "Aufgaben"} löschen?` : "Wirklich löschen?");
     }
     if (pop.type === "shift") {
@@ -3863,6 +3895,7 @@ export function mount(container, opts = {}) {
       if (!t) return err("Bitte einen Namen eingeben.");
       const wk = { from: tv("ep-wkf"), to: tv("ep-wkt") }, we = { from: tv("ep-wef"), to: tv("ep-wet") };
       const fixed = v("ep-p-anc") === "t";
+      const wasBoth = !!(pop.id && (findPhase(getMaster(), key, pop.id) || {}).both);
       // Ende lesen: Bezug s/e/u und Minuten (Sonnenuntergang vorzeichenbehaftet: vorher negativ).
       const readEnd = (hid, rid) => { const n = parseInt(v(hid), 10), ref = v(rid); return { x: ref.startsWith("u") ? "u" : ref === "e" ? "e" : "s", v: ref === "u-" ? -n : n }; };
       let ea = readEnd("ep-a", "ep-aref"), eb = readEnd("ep-b", "ep-bref");
@@ -3886,12 +3919,14 @@ export function mount(container, opts = {}) {
         if (anc === "t") { delete p.a; delete p.b; m.we.phases[p.id] = we; } else { p.a = a; p.b = b; if (anc === "m") { p.aa = ea.x; p.ba = eb.x; } m.we.phases[p.id] = range(we.from, we.to) ? we : { ...ph }; }
         // In die andere Schicht verschieben: Abschnitt samt Aufgaben (IDs bleiben, Haken gehen nicht verloren).
         const to = v("ep-shift");
+        if (to === "both") p.both = true; else delete p.both;
         if (KEYS.includes(to) && to !== key) {
           m.plan[key].phases = m.plan[key].phases.filter(x => x.id !== p.id);
           m.plan[to].phases.push(p); moved = to;
         }
       });
       if (ok && moved) toast(`„${t}“ ist jetzt in der ${SHIFT_META[moved].label}`);
+      else if (ok && v("ep-shift") === "both" && !(pop.id && wasBoth)) toast(`„${t}“ gilt jetzt in beiden Schichten – jede Schicht hakt selbst ab`);
     } else if (pop.type === "shift") {
       const wk = { from: tv("ep-wkf"), to: tv("ep-wkt") }, we = { from: tv("ep-wef"), to: tv("ep-wet") };
       if (!range(wk.from, wk.to) || !range(we.from, we.to)) return err("Bitte Uhrzeiten als HH:MM eingeben – das Ende muss nach dem Beginn liegen.");
@@ -4338,6 +4373,7 @@ export function mount(container, opts = {}) {
       state.confirm = null; setRem(id, null); return;
     }
     // Aufgaben-Plan
+    if (t.dataset.edgo) { const [k2, id2] = t.dataset.edgo.split(":"); if (KEYS.includes(k2)) { state.edShift = k2; state.edAdd = null; state.edNew = null; state.edOpen.add(id2); render(); } return; }
     if (t.dataset.edshift) { state.edShift = t.dataset.edshift; state.edAdd = null; state.edNew = null; openFirstPhase(); render(); return; }
     if (t.dataset.edopen) { const id = t.dataset.edopen; state.edOpen.has(id) ? state.edOpen.delete(id) : state.edOpen.add(id); if (state.edAdd === id) state.edAdd = null; render(); return; }
     if (t.dataset.edadd) { state.edAdd = t.dataset.edadd; state.edOpen.add(t.dataset.edadd); state.edNew = null; render(); const i = $("ed-new"); if (i) i.focus(); return; }

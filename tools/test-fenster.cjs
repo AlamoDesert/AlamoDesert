@@ -153,6 +153,17 @@ srv.listen(0, async () => {
   mp = await master();
   check(mp.spaet.phases.find(x => x.id === "plaetze").off === true && await q(p, ".edphase.off").count() === 1, "Editor: Abschnitt ausgeblendet (bleibt im Plan)");
   await q(p, '[data-edshift="frueh"]').click(); await step();
+  // Beide Schichten (ab 1.28.6): einmal im Plan, Kopie mit eigenen IDs in der anderen Schicht, Spät-Editor zeigt Verweis
+  await q(p, '[data-edphase="orga"]').click(); await step(); await q(p, "#ep-shift").selectOption("both"); await q(p, "#ep-t").press("Enter"); await step(300);
+  { const cfg = await p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")));
+    const o = cfg.master.plan.frueh.phases.find(x => x.id === "orga"), cp = cfg.base.spaet.phases.find(x => x.mirror === "orga");
+    check(o && o.both === true && !cfg.master.plan.spaet.phases.some(x => x.mirror) && cp && cp.id === "orga__2" && cp.items.length === o.items.length && cp.items.every(i => i.id.endsWith("__2")) && cfg.weekday["6"].spaet.phases.some(x => x.mirror === "orga"), "Beide Schichten: Kopie mit eigenen IDs in der Spät-Vorlage (Mo–Fr und Sa+So)"); }
+  await q(p, '[data-edshift="spaet"]').click(); await step();
+  check(await q(p, ".edphase.mirror").count() === 1, "Beide Schichten: Spät-Editor zeigt den Abschnitt als Verweis");
+  await q(p, ".edphase.mirror [data-edgo]").click(); await step();
+  check(await q(p, '[data-edshift="frueh"]').getAttribute("aria-pressed") === "true" && await q(p, '[data-edphase="orga"]').count() === 1, "Beide Schichten: Antippen springt zum Original");
+  await q(p, '[data-edphase="orga"]').click(); await step(); await q(p, "#ep-shift").selectOption("frueh"); await q(p, "#ep-t").press("Enter"); await step(300);
+  check(!(await p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")).base.spaet.phases.some(x => x.mirror))), "Beide Schichten: zurück auf eine Schicht entfernt die Kopie");
 
   // Team: Enter legt an, Feld wird leer
   await q(p, '[data-view="admin"]').click(); await step();

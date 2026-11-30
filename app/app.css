@@ -982,3 +982,7 @@ ul.items li .tasklink svg { width: 14px; height: 14px }
 .ancgrid .rsel { width: 100% }
 .ancgrid > b { font-size: 14px; color: var(--muted) }
 .ancgrid[hidden] { display: none }
+/* 1.28.6 Abschnitte in beiden Schichten */
+.ancb.both { color: var(--logo, #4a7290) }
+.edphase.mirror { background: transparent; border-style: dashed; box-shadow: none }
+.edphase.mirror .edtoggle .cnt { color: var(--accent) }
