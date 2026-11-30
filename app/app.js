@@ -1128,6 +1128,20 @@ export function mount(container, opts = {}) {
     if (anyOn && state.date === isoDate(new Date())) {
       const pr = progress(P(), "spaet", next);
       if (pr.total && pr.done === pr.total) autoBackup("day");
+      maybeAskCheckout(next);
+    }
+  }
+  // Schicht bei 100 % (ab 1.28.25): einmal pro Schicht und Tag fragen, ob jetzt ausgecheckt werden soll.
+  const coAsked = new Set();
+  function maybeAskCheckout(checks) {
+    const today = isoDate(new Date()), plan = P(), open = Object.entries(timeOf(today)).filter(([, e]) => e && !e.out);
+    for (const k of KEYS) {
+      const pr = progress(plan, k, checks), who = open.filter(([, e]) => e.role === k);
+      if (!pr.total || pr.done < pr.total || !who.length || coAsked.has(today + "|" + k)) continue;
+      coAsked.add(today + "|" + k);
+      state.coAsk = { key: k, id: who.length === 1 ? who[0][1].pid : null };
+      renderRemind(); attention();
+      return;
     }
   }
 
@@ -3051,7 +3065,7 @@ export function mount(container, opts = {}) {
   }
 
   // ---------- Auschecken ----------
-  function openCheckout(pid) {
+  function openCheckout(pid, sure) {
     const today = isoDate(new Date());
     if (state.date !== today) goDate(today);
     const open = openEntry(today, pid || (state.who && state.who.id));
@@ -3060,7 +3074,7 @@ export function mount(container, opts = {}) {
     let gross = toMin(out) - toMin(open.entry.in); if (gross < 0) gross += 1440;
     // Mehrere eingecheckt: erst ausdrücklich wählen, wer auscheckt (ab 1.28.23) – keine Vorauswahl.
     const present = Object.values(timeOf(today)).filter(e => e && !e.out).length;
-    state.checkout = { ...open, out, pause: suggestPause(gross), pauseTouched: false, note: open.entry.note || "", whoOk: present <= 1 };
+    state.checkout = { ...open, out, pause: suggestPause(gross), pauseTouched: false, note: open.entry.note || "", whoOk: present <= 1 || !!sure };
     renderCheckout();
   }
   // Früh- und Spätschicht checken erst aus, wenn ihre Schicht (Aufgaben und Pflicht-Bestätigungen) bei 100 % ist – unabhängig davon, wer was erledigt hat.
@@ -3226,7 +3240,7 @@ export function mount(container, opts = {}) {
   }
   function el2clear() { const el = $("remind"); el.hidden = true; el.innerHTML = ""; renderRemind(); }
   function maybeRemind() {
-    if (state.checkout || state.handPop || state.notePop || state.taskRem || state.stillHere || state.pickerOpen || state.remindOpen || state.remPop) return;
+    if (state.checkout || state.coAsk || state.handPop || state.notePop || state.taskRem || state.stillHere || state.pickerOpen || state.remindOpen || state.remPop) return;
     if (!["schicht", "dienst", "monat", "zeiten"].includes(state.view)) return;
     const tr = taskRemTarget();
     if (tr) { state.taskRem = tr; renderRemind(); attention(); return; }
@@ -3238,6 +3252,16 @@ export function mount(container, opts = {}) {
   function renderRemind() {
     if (state.checkout) return;
     const el = $("remind");
+    const ca = state.coAsk;
+    if (ca && !state.handPop) {
+      el.hidden = false;
+      el.innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="ca-title"><div class="dialog">
+        <h2 id="ca-title">Alles erledigt</h2>
+        <p>Die ${SHIFT_META[ca.key].label} ist bei 100 %. Jetzt auschecken?</p>
+        <div class="row"><button class="btn" data-coask="no">Noch nicht</button><button class="btn primary" data-coask="yes">Auschecken</button></div>
+      </div></div>`;
+      return;
+    }
     const hk = state.handPop;
     if (hk) {
       const hn = handIn(hk), hr = hn && handRead(hk, hn), today = isoDate(new Date());
@@ -3322,6 +3346,7 @@ export function mount(container, opts = {}) {
     if (!b) return;
     if (b.dataset.hread) { const r = $("hand-reply"); markHandRead(b.dataset.hread, r ? r.value : ""); state.handPop = null; renderRemind(); render(); return; }
     if (b.dataset.hlater) { state.handPop = null; renderRemind(); return; }
+    if (b.dataset.coask) { const ca = state.coAsk; state.coAsk = null; if (b.dataset.coask === "yes" && ca) openCheckout(ca.id || undefined, !!ca.id); else el2clear(); return; }
     if (b.dataset.trsnooze) { snoozeTaskRem(b.dataset.trsnooze, 10 * 60000); state.taskRem = null; el2clear(); return; }
     // Erledigte Aufgabe kontrolliert: für heute nicht mehr erinnern.
     if (b.dataset.trok) { snoozeTaskRem(b.dataset.trok, 24 * 3600000); state.taskRem = null; el2clear(); return; }

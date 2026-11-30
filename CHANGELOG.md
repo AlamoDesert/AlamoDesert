@@ -2,6 +2,9 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.25 – 30.11.2026
+- Ist alles abgehakt (Schicht bei 100 %), fragt ein Fenster: „Alles erledigt – jetzt auschecken?“. „Auschecken“ öffnet direkt das Auschecken-Fenster, „Noch nicht“ schließt es. Die Frage kommt pro Schicht und Tag nur einmal.
+
 ## 1.28.24 – 30.11.2026
 - Monatsplan einlesen: „Übernehmen“ trägt den Plan wieder in den Dienstplan ein. Der Knopf war seit 1.17 wirkungslos, weil eine gleichnamige Funktion der Datensicherung ihn überdeckte.
 
