@@ -976,3 +976,9 @@ ul.items li .tasklink { align-self: center; margin: 0 10px 0 4px; padding: 5px 1
 ul.items li .tasklink:hover { background: var(--accent); color: #fff }
 ul.items li .tasklink svg { width: 14px; height: 14px }
 .txt .hasl { display: inline-flex; vertical-align: -2px; margin-left: 6px; color: var(--accent) } .txt .hasl svg { width: 14px; height: 14px }
+/* 1.28.5 Abschnitt: von und bis mit eigenem Bezug */
+.ancgrid { display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); gap: 8px 10px; align-items: center; font-weight: 600 }
+.ancgrid .hsel { width: auto; min-width: 72px }
+.ancgrid .rsel { width: 100% }
+.ancgrid > b { font-size: 14px; color: var(--muted) }
+.ancgrid[hidden] { display: none }

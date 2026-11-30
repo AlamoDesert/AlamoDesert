@@ -2,6 +2,9 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.5 – 30.11.2026
+- Aufgaben-Plan › Abschnitt: „von“ und „bis“ haben je einen eigenen Bezug – nach Beginn, vor Schluss, vor oder nach Sonnenuntergang. Beispiel: von 1 Std. nach Beginn bis ½ Std. vor Sonnenuntergang. „Feste Uhrzeit“ bleibt als eigene Wahl.
+
 ## 1.28.4 – 30.11.2026
 - Regelmäßige Erinnerungen (Rundgänge u. Ä.): Das Fenster kommt jetzt, sobald sie fällig sind – vorher nur mit gesetztem Haken und erst 30 Minuten später („überfällig“). Gilt für alle regelmäßigen Aufgaben; abschalten im Aufgaben-Plan über „Erinnerung als Popup, sobald fällig“.
 - Kein Zähler („3×“) mehr bei regelmäßigen Aufgaben.

@@ -103,20 +103,28 @@ srv.listen(0, async () => {
 
   // Abschnitt: Bezug wählen (nach Beginn → vor Schluss), Uhrzeiten rechnen sich aus dem Schluss
   await q(p, "[data-edphase]").first().click(); await step();
-  check(await q(p, "#ep-p-anc").inputValue() === "s" && await q(p, ".edpop .tgrid").isHidden(), "Editor: vorderer Abschnitt hängt an Beginn");
+  check(await q(p, "#ep-p-anc").inputValue() === "r" && await q(p, "#ep-aref").inputValue() === "s" && await q(p, ".edpop .tgrid").isHidden(), "Editor: vorderer Abschnitt hängt an Beginn");
   await q(p, "#ep-p-anc").selectOption("t"); await step();
   check(await q(p, ".edpop .tgrid").isVisible(), "Editor: feste Uhrzeit zeigt Zeitfelder");
-  await q(p, "#ep-p-anc").selectOption("e"); await q(p, "#ep-a").selectOption("105"); await q(p, "#ep-b").selectOption("15"); await q(p, "#ep-t").press("Enter"); await step(300);
+  await q(p, "#ep-p-anc").selectOption("r"); await q(p, "#ep-aref").selectOption("e"); await q(p, "#ep-bref").selectOption("e"); await q(p, "#ep-a").selectOption("105"); await q(p, "#ep-b").selectOption("15"); await q(p, "#ep-t").press("Enter"); await step(300);
   const ph = await p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")).master.plan.frueh.phases.find(x => x.anc === "e" && x.a === 105));
   check(ph && ph.b === 15 && ph.from === "13:45" && ph.to === "15:15" && await q(p, ".edtoggle").filter({ hasText: "1¾–¼ Std. vor Schluss" }).count() === 1, "Editor: vor Schluss 1¾–¼ Std. (15-Min-Schritte) gespeichert");
 
   // Sonnenuntergang als Bezug: Abschnitt (30 Min. vorher bis 15 Min. danach) und Aufgaben-Erinnerung (zum Sonnenuntergang)
   await q(p, "[data-edphase]").nth(1).click(); await step();
-  await q(p, "#ep-p-anc").selectOption("u"); await step();
-  await q(p, "#ep-ua").selectOption("30"); await q(p, "#ep-uad").selectOption("vor"); await q(p, "#ep-ub").selectOption("60"); await q(p, "#ep-ubd").selectOption("nach");
+  await q(p, "#ep-p-anc").selectOption("r"); await step();
+  await q(p, "#ep-a").selectOption("30"); await q(p, "#ep-aref").selectOption("u-"); await q(p, "#ep-b").selectOption("60"); await q(p, "#ep-bref").selectOption("u+");
   await q(p, "#edpop button[type=submit]").click(); await step(300);
   const su = await p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")).master.plan.frueh.phases.find(x => x.anc === "u"));
   check(su && su.a === -30 && su.b === 60 && await q(p, ".edtoggle").filter({ hasText: "½ Std. vor Sonnenuntergang" }).count() === 1, "Editor: Abschnitt am Sonnenuntergang");
+  // Gemischt (ab 1.28.5): von 1 Std. nach Beginn bis 1 Std. vor Sonnenuntergang; „vor Beginn“/„nach Schluss“ gibt es nicht
+  await q(p, "[data-edphase]").nth(2).click(); await step();
+  const refs = await q(p, "#ep-aref option").allInnerTexts();
+  check(refs.length === 4 && !refs.some(x => /vor Beginn|nach Schluss/.test(x)), "Editor: Bezüge ohne „vor Beginn“/„nach Schluss“");
+  await q(p, "#ep-p-anc").selectOption("r"); await q(p, "#ep-a").selectOption("60"); await q(p, "#ep-aref").selectOption("s"); await q(p, "#ep-b").selectOption("60"); await q(p, "#ep-bref").selectOption("u-");
+  await q(p, "#edpop button[type=submit]").click(); await step(300);
+  const mx = await p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")).master.plan.frueh.phases.find(x => x.anc === "m"));
+  check(mx && mx.aa === "s" && mx.a === 60 && mx.ba === "u" && mx.b === -60 && await q(p, ".edtoggle").filter({ hasText: "von 1 Std. nach Beginn bis 1 Std. vor Sonnenuntergang" }).count() === 1, "Editor: von nach Beginn bis vor Sonnenuntergang");
   await q(p, "[data-edopen]").first().click(); await step();
   await q(p, "[data-editem]").first().click(); await step();
   await q(p, "#ep-rem").check(); await q(p, "#ep-r-anc").selectOption("u"); await q(p, "#ep-r-um").fill("0");

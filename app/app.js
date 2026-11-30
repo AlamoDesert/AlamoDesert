@@ -523,7 +523,9 @@ export function mount(container, opts = {}) {
           seen.add(i.id);
           return { id: i.id, t, s: str(i.s, 300), important: i.important === true, optional: i.optional === true, ...(linkOk(i.link) ? { link: i.link.trim() } : {}), ...(TIME_RE.test(i.remind) ? { remind: i.remind, ...(i.remindAlways === true ? { remindAlways: true } : {}), ...ancOf(i.ra, i.rm, "ra", "rm") } : {}) };
         }).filter(Boolean);
-        const an = p.anc === "t" ? { anc: "t" } : ANC.includes(p.anc) && offOk(p.a) && offOk(p.b) && p.a !== p.b ? { anc: p.anc, a: p.a, b: p.b } : {};
+        // anc „m“ (ab 1.28.5): von und bis mit eigenem Bezug (aa/ba = s/e/u). Ältere Versionen kennen „m“ nicht und leiten aus from/to ab.
+        const an = p.anc === "t" ? { anc: "t" } : p.anc === "m" && relAnc(p.aa) && relAnc(p.ba) && p.aa !== p.ba && offOk(p.a) && offOk(p.b) ? { anc: "m", aa: p.aa, a: p.a, ba: p.ba, b: p.b }
+          : ANC.includes(p.anc) && offOk(p.a) && offOk(p.b) && p.a !== p.b ? { anc: p.anc, a: p.a, b: p.b } : {};
         return { id: ID_RE.test(p.id) ? p.id : newId("p"), title: str(p.title, 60).trim() || "Abschnitt", from: p.from, to: p.to, hint: str(p.hint, 80), ...an, ...(p.off === true ? { off: true } : {}), items };
       }).filter(Boolean);
       out[key] = {
@@ -668,10 +670,11 @@ export function mount(container, opts = {}) {
   const clampDay = (m) => Math.max(0, Math.min(1439, m));
   function phaseAnchor(p, s) {
     if (p.anc === "t") return { anc: "t" };
-    if (relAnc(p.anc) && offOk(p.a) && offOk(p.b)) return { anc: p.anc, a: p.a, b: p.b };
+    if (p.anc === "m" && relAnc(p.aa) && relAnc(p.ba) && offOk(p.a) && offOk(p.b)) return { anc: "m", aa: p.aa, a: p.a, ba: p.ba, b: p.b };
+    if (relAnc(p.anc) && offOk(p.a) && offOk(p.b)) return { anc: p.anc, aa: p.anc, a: p.a, ba: p.anc, b: p.b };
     if (FIXED_RE.test(p.title)) return { anc: "t" };
     const S = toMin(s.start), E = toMin(s.end), f = toMin(p.from), t = toMin(p.to);
-    return (f + t) / 2 - S <= E - (f + t) / 2 ? { anc: "s", a: f - S, b: t - S } : { anc: "e", a: E - f, b: E - t };
+    return (f + t) / 2 - S <= E - (f + t) / 2 ? { anc: "s", aa: "s", a: f - S, ba: "s", b: t - S } : { anc: "e", aa: "e", a: E - f, ba: "e", b: E - t };
   }
   // Zeitpunkt (Erinnerung, „fällig ab“) mit eigenem Bezug; ohne Bezug: nächstgelegenes Ende der Schicht.
   function pointAnchor(anc, m, time, s, text) {
@@ -682,9 +685,16 @@ export function mount(container, opts = {}) {
     return x - S <= E - x ? { anc: "s", m: x - S } : { anc: "e", m: E - x };
   }
   // U = Sonnenuntergang des Tages in Minuten (null = keiner, z. B. Polarnacht → gespeicherte Uhrzeit gilt).
-  const phaseTimes = (an, S, E, p, U) => an.anc === "s" ? { from: fmtMin(clampDay(S + an.a)), to: fmtMin(clampDay(Math.max(S + an.b, S + an.a + 5))) }
-    : an.anc === "e" ? { from: fmtMin(clampDay(E - an.a)), to: fmtMin(clampDay(Math.max(E - an.b, E - an.a + 5))) }
-    : an.anc === "u" && U != null ? { from: fmtMin(clampDay(U + an.a)), to: fmtMin(clampDay(Math.max(U + an.b, U + an.a + 5))) } : { from: p.from, to: p.to };
+  // Ein Ende eines Abschnitts: s = v Min. nach Beginn, e = v Min. vor Schluss, u = v Min. relativ zum Sonnenuntergang (null = keiner).
+  const endAt = (x, v, S, E, U) => x === "s" ? S + v : x === "e" ? E - v : x === "u" && U != null ? U + v : null;
+  const isFlex = (anc) => relAnc(anc) || anc === "m";
+  const phaseTimes = (an, S, E, p, U) => {
+    if (!isFlex(an.anc)) return { from: p.from, to: p.to };
+    const aa = an.aa || an.anc, ba = an.ba || an.anc;
+    const f = endAt(aa, an.a, S, E, U), t = endAt(ba, an.b, S, E, U);
+    const F = f != null ? f : toMin(p.from), T = t != null ? t : toMin(p.to);
+    return { from: fmtMin(clampDay(F)), to: fmtMin(clampDay(Math.max(T, F + 5))) };
+  };
   const pointTime = (an, S, E, fallback, U) => an.anc === "s" ? fmtMin(clampDay(S + an.m)) : an.anc === "e" ? fmtMin(clampDay(E - an.m)) : an.anc === "u" && U != null ? fmtMin(clampDay(U + an.m)) : fallback;
   const sunRel = (n) => n === 0 ? "zum Sonnenuntergang" : n < 0 ? `${-n} Min. vor Sonnenuntergang` : `${n} Min. nach Sonnenuntergang`;
   // Beschriftung „nach Beginn“ / „vor Schluss“ für Editor und Fenster.
@@ -692,7 +702,9 @@ export function mount(container, opts = {}) {
   // Stunden als Text: Viertelstunden als Bruch (1¼, ½), sonst Dezimalzahl.
   const hrs = (min) => { const q = min / 15; if (Number.isInteger(q)) { const h = Math.floor(q / 4), f = ["", "¼", "½", "¾"][q % 4]; return h ? `${h}${f}` : (f || "0"); } return String(Math.round(min / 60 * 100) / 100).replace(".", ","); };
   const sunRelH = (n) => n === 0 ? "Sonnenuntergang" : n < 0 ? `${hrs(-n)} Std. vor Sonnenuntergang` : `${hrs(n)} Std. nach Sonnenuntergang`;
+  const endLabel = (x, v) => x === "s" ? (v ? `${hrs(v)} Std. nach Beginn` : "Beginn") : x === "e" ? (v ? `${hrs(v)} Std. vor Schluss` : "Schluss") : sunRelH(v);
   function anchorLabel(an, p) {
+    if (an.anc === "m") return `von ${endLabel(an.aa, an.a)} bis ${endLabel(an.ba, an.b)}`;
     if (an.anc === "s") return an.a === 0 ? `erste ${hrs(an.b)} Std. nach Beginn` : `${hrs(an.a)}–${hrs(an.b)} Std. nach Beginn`;
     if (an.anc === "e") return an.b === 0 ? `letzte ${hrs(an.a)} Std. vor Schluss` : `${hrs(an.a)}–${hrs(an.b)} Std. vor Schluss`;
     if (an.anc === "u") return `von ${sunRelH(an.a)} bis ${sunRelH(an.b)}`;
@@ -704,7 +716,7 @@ export function mount(container, opts = {}) {
     const S = toMin(s.start), E = toMin(s.end);
     for (const p of s.phases) {
       const f0 = toMin(p.from);
-      if (relAnc(p.anc)) Object.assign(p, phaseTimes(phaseAnchor(p, s), S, E, p, U));
+      if (isFlex(p.anc)) Object.assign(p, phaseTimes(phaseAnchor(p, s), S, E, p, U));
       const d = toMin(p.from) - f0;
       for (const i of p.items) {
         if (!i.remind) continue;
@@ -3532,9 +3544,10 @@ export function mount(container, opts = {}) {
   }
   // Schichtbeginn/-ende wachsen mit, wenn ein Abschnitt früher beginnt oder später endet.
   // Abschnitte am Sonnenuntergang (anc „u“) wandern übers Jahr und verlängern die Schicht nicht.
+  const sunPhase = (p) => p.anc === "u" || (p.anc === "m" && (p.aa === "u" || p.ba === "u"));
   function fitShift(s) {
     s.phases = sortPhases(s.phases);
-    const fix = s.phases.filter(p => p.anc !== "u" && !p.off);
+    const fix = s.phases.filter(p => !sunPhase(p) && !p.off);
     if (!fix.length) return;
     const first = Math.min(...fix.map(p => toMin(p.from))), last = Math.max(...fix.map(p => toMin(p.to)));
     if (first < toMin(s.start)) s.start = fmtMin(first);
@@ -3644,7 +3657,7 @@ export function mount(container, opts = {}) {
     syncMasterAnchors(m);
     for (const k of KEYS) {
       fitShift(m.plan[k]);
-      const t = m.plan[k].phases.filter(p => p.anc !== "u").map(p => m.we.phases[p.id]).filter(Boolean);
+      const t = m.plan[k].phases.filter(p => !sunPhase(p)).map(p => m.we.phases[p.id]).filter(Boolean);
       if (t.length) {
         const first = Math.min(...t.map(x => toMin(x.from))), last = Math.max(...t.map(x => toMin(x.to)));
         if (first < toMin(m.we[k].start)) m.we[k].start = fmtMin(first);
@@ -3668,7 +3681,7 @@ export function mount(container, opts = {}) {
 
   const BELL_SVG = '<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"></path></svg>';
   const KIND_LABEL = { rhythm: "regelmäßig", confirm: "Pflicht", hint: "Hinweis" };
-  const ANC_NAME = { s: "nach Beginn", e: "vor Schluss", u: "Sonnenuntergang", t: "feste Uhrzeit" };
+  const ANC_NAME = { s: "nach Beginn", e: "vor Schluss", u: "Sonnenuntergang", t: "feste Uhrzeit", m: "flexibel" };
   // Minuten zum Sonnenuntergang: Zahl + „vor/nach“ (gespeichert vorzeichenbehaftet, negativ = vorher).
   // Auswahl in halben Stunden (Wert = Minuten); ein krummer alter Wert (z. B. 45 Min.) bleibt als eigene Option erhalten.
   function hourSel(id, min, maxH, label) {
@@ -3709,7 +3722,7 @@ export function mount(container, opts = {}) {
         ? `<form class="edadd" data-addto="${esc(p.id)}"><label for="ed-new">Neue Aufgabe</label><input class="in" id="ed-new" maxlength="200" autocomplete="off" placeholder="Text eingeben, Enter"><button class="btn primary" type="submit">Hinzufügen</button><button class="btn ghost" type="button" data-edaddclose="1">Fertig</button></form>`
         : `<button class="addrow" data-edadd="${esc(p.id)}">+ Aufgabe</button>`;
       return `<section class="card edphase${p.off ? " off" : ""}">
-        <div class="edhead"><button class="edtoggle" data-edopen="${esc(p.id)}" aria-expanded="${open}"><span class="ttl">${esc(p.title)}</span>${p.off ? '<span class="ancb offb">ausgeblendet</span>' : ""}<span class="ancb${pan.anc === "t" ? " fixed" : pan.anc === "u" ? " sun" : ""}">${ANC_NAME[pan.anc]}</span><span class="tm">${pan.anc === "t" ? timesLabel(p, m.we.phases[p.id]) : anchorLabel(pan, p)}</span>${open ? "" : `<span class="cnt">${p.items.length} ${p.items.length === 1 ? "Aufgabe" : "Aufgaben"} ›</span>`}</button>
+        <div class="edhead"><button class="edtoggle" data-edopen="${esc(p.id)}" aria-expanded="${open}"><span class="ttl">${esc(p.title)}</span>${p.off ? '<span class="ancb offb">ausgeblendet</span>' : ""}<span class="ancb${pan.anc === "t" ? " fixed" : sunPhase(pan) ? " sun" : ""}">${ANC_NAME[pan.anc]}</span><span class="tm">${pan.anc === "t" ? timesLabel(p, m.we.phases[p.id]) : anchorLabel(pan, p)}</span>${open ? "" : `<span class="cnt">${p.items.length} ${p.items.length === 1 ? "Aufgabe" : "Aufgaben"} ›</span>`}</button>
           <button class="btn ghost sm" data-edphase="${esc(p.id)}">Abschnitt bearbeiten</button></div>
         ${open ? `<ul class="edlist" data-list="phase:${esc(p.id)}">${rows}</ul>${add}` : ""}
       </section>`;
@@ -3758,14 +3771,19 @@ export function mount(container, opts = {}) {
       const s = m.plan[key], last = s.phases.length ? Math.max(...s.phases.map(x => toMin(x.to))) : toMin(s.start);
       const lastWe = s.phases.length ? Math.max(...s.phases.map(x => toMin(m.we.phases[x.id].to))) : toMin(m.we[key].start);
       const d = p ? { title: p.title, hint: p.hint, wk: p, we: m.we.phases[p.id] } : { title: "", hint: "", wk: { from: fmtMin(Math.min(last, 1409)), to: fmtMin(Math.min(last + 30, 1439)) }, we: { from: fmtMin(Math.min(lastWe, 1409)), to: fmtMin(Math.min(lastWe + 30, 1439)) } };
-      const n = p ? p.items.length : 0, an = p ? phaseAnchor(p, s) : { anc: "e", a: 30, b: 0 };
+      const n = p ? p.items.length : 0, an = p ? phaseAnchor(p, s) : { anc: "e", aa: "e", a: 30, ba: "e", b: 0 };
+      const flex = an.anc !== "t", fa = flex ? an : { aa: "e", a: 30, ba: "e", b: 0 };
+      // Jedes Ende mit eigenem Bezug; „vor Beginn“/„nach Schluss“ gibt es nicht (ergibt keinen Sinn).
+      const refSel = (id, x, v, label) => `<select class="in rsel" id="${id}" aria-label="${label} – Bezug">${[["s", "nach Beginn"], ["e", "vor Schluss"], ["u-", "vor Sonnenuntergang"], ["u+", "nach Sonnenuntergang"]].map(([k, t]) => `<option value="${k}"${(x === "u" ? (v < 0 ? "u-" : "u+") : x) === k ? " selected" : ""}>${t}</option>`).join("")}</select>`;
+      const sunNow = sunsetMin(state.date);
       return frame(p ? "Abschnitt bearbeiten" : "Neuer Abschnitt", `
         ${fld("Name", `<input class="in" id="ep-t" maxlength="60" value="${esc(d.title)}" placeholder="z. B. Nachmittag" required>`)}
         ${fld("Hinweis (optional)", `<input class="in" id="ep-s" maxlength="80" value="${esc(d.hint || "")}" placeholder="z. B. direkt bei Schichtbeginn">`)}
-        <label class="fld"><span>Richtet sich nach</span>${ancSel("ep-p", an.anc, false)}</label>
-        <div class="ancrow" ${showIf("ep-p", "s,e", an.anc)}>von ${hourSel("ep-a", an.anc === "s" || an.anc === "e" ? an.a : 0, 12, "von")} bis ${hourSel("ep-b", an.anc === "s" || an.anc === "e" ? an.b : 30, 12, "bis")} Std. <span ${showIf("ep-p", "s", an.anc)}>nach Beginn</span><span ${showIf("ep-p", "e", an.anc)}>vor Schluss</span></div>
-        <div class="ancrow" ${showIf("ep-p", "u", an.anc)}>von ${hourSel("ep-ua", an.anc === "u" ? Math.abs(an.a) : 30, 6, "von")} Std. ${sunDir("ep-uad", an.anc === "u" ? an.a : -30)} bis ${hourSel("ep-ub", an.anc === "u" ? Math.abs(an.b) : 60, 6, "bis")} Std. ${sunDir("ep-ubd", an.anc === "u" ? an.b : 60)} Sonnenuntergang${sunsetMin(state.date) != null ? ` <small class="muted">(heute ${fmtMin(sunsetMin(state.date))})</small>` : ""}</div>
-        <div class="tgrid" ${showIf("ep-p", "t", an.anc)}><span></span><b>von</b><b>bis</b>
+        <label class="fld"><span>Zeiten</span><select class="in ancsel" id="ep-p-anc" data-pfx="ep-p" aria-label="Zeiten"><option value="r"${flex ? " selected" : ""}>flexibel – nach Beginn, Schluss oder Sonnenuntergang</option><option value="t"${flex ? "" : " selected"}>feste Uhrzeit</option></select></label>
+        <div class="ancgrid" ${showIf("ep-p", "r", flex ? "r" : "t")}><b>von</b>${hourSel("ep-a", fa.aa === "u" ? Math.abs(fa.a) : fa.a, 12, "von")}<span>Std.</span>${refSel("ep-aref", fa.aa, fa.a, "von")}
+          <b>bis</b>${hourSel("ep-b", fa.ba === "u" ? Math.abs(fa.b) : fa.b, 12, "bis")}<span>Std.</span>${refSel("ep-bref", fa.ba, fa.b, "bis")}</div>
+        ${sunNow != null ? `<p class="hint" ${showIf("ep-p", "r", flex ? "r" : "t")}>Sonnenuntergang heute ${fmtMin(sunNow)}.</p>` : ""}
+        <div class="tgrid" ${showIf("ep-p", "t", flex ? "r" : "t")}><span></span><b>von</b><b>bis</b>
           <b>Mo–Fr</b>${timeIn("ep-wkf", d.wk.from, "Mo–Fr von")}${timeIn("ep-wkt", d.wk.to, "Mo–Fr bis")}
           <b>Sa + So</b>${timeIn("ep-wef", d.we.from, "Sa+So von")}${timeIn("ep-wet", d.we.to, "Sa+So bis")}</div>
         <p class="hint">Zeiten sind Richtwerte („ca.“). Beginn = Einchecken, Schluss = Dienstplan – beides heute im Tagesablauf änderbar.</p>
@@ -3844,20 +3862,28 @@ export function mount(container, opts = {}) {
     } else if (pop.type === "phase") {
       if (!t) return err("Bitte einen Namen eingeben.");
       const wk = { from: tv("ep-wkf"), to: tv("ep-wkt") }, we = { from: tv("ep-wef"), to: tv("ep-wet") };
-      const anc = ANC.includes(v("ep-p-anc")) ? v("ep-p-anc") : "t";
-      let a = anc === "u" ? readSun("ep-ua", "ep-uad") : parseInt(v("ep-a"), 10), b = anc === "u" ? readSun("ep-ub", "ep-ubd") : parseInt(v("ep-b"), 10);
-      if (anc === "t" && (!range(wk.from, wk.to) || !range(we.from, we.to))) return err("Bitte Uhrzeiten als HH:MM eingeben – „bis“ muss nach „von“ liegen.");
-      if (anc !== "t") {
-        if (!offOk(a) || !offOk(b) || a === b) return err("Bitte zwei verschiedene Zeiten wählen (z. B. 0 bis 0,5 Std.).");
-        if (((anc === "s" || anc === "u") && a > b) || (anc === "e" && a < b)) [a, b] = [b, a];
+      const fixed = v("ep-p-anc") === "t";
+      // Ende lesen: Bezug s/e/u und Minuten (Sonnenuntergang vorzeichenbehaftet: vorher negativ).
+      const readEnd = (hid, rid) => { const n = parseInt(v(hid), 10), ref = v(rid); return { x: ref.startsWith("u") ? "u" : ref === "e" ? "e" : "s", v: ref === "u-" ? -n : n }; };
+      let ea = readEnd("ep-a", "ep-aref"), eb = readEnd("ep-b", "ep-bref");
+      if (fixed && (!range(wk.from, wk.to) || !range(we.from, we.to))) return err("Bitte Uhrzeiten als HH:MM eingeben – „bis“ muss nach „von“ liegen.");
+      if (!fixed) {
+        if (!offOk(ea.v) || !offOk(eb.v)) return err("Bitte die Zeiten wählen.");
+        // Mit den heutigen Werten prüfen (Beginn/Schluss laut Plan, Sonnenuntergang heute); vertauscht → umdrehen.
+        const sh = getMaster().plan[key], S0 = toMin(sh.start), E0 = toMin(sh.end), U0 = sunsetMin(state.date) != null ? sunsetMin(state.date) : 1080;
+        const fa0 = endAt(ea.x, ea.v, S0, E0, U0), fb0 = endAt(eb.x, eb.v, S0, E0, U0);
+        if (fa0 === fb0) return err(ea.x === eb.x ? "Bitte zwei verschiedene Zeiten wählen (z. B. 0 bis ½ Std.)." : "„von“ und „bis“ fallen heute auf dieselbe Uhrzeit – bitte anders wählen.");
+        if (fa0 > fb0) [ea, eb] = [eb, ea];
       }
+      const anc = fixed ? "t" : ea.x === eb.x ? ea.x : "m", a = ea.v, b = eb.v;
       ok = editMaster(m => {
         let p = pop.id ? findPhase(m, key, pop.id) : null;
         if (!p) { p = { id: newId("p"), items: [] }; m.plan[key].phases.push(p); state.edOpen.add(p.id); }
         const ph = range(wk.from, wk.to) ? wk : { from: m.plan[key].start, to: m.plan[key].end };
         Object.assign(p, { title: t, hint: v("ep-s").trim(), from: ph.from, to: ph.to, anc });
         if (c("ep-off")) p.off = true; else delete p.off;
-        if (anc === "t") { delete p.a; delete p.b; m.we.phases[p.id] = we; } else { p.a = a; p.b = b; m.we.phases[p.id] = range(we.from, we.to) ? we : { ...ph }; }
+        delete p.aa; delete p.ba;
+        if (anc === "t") { delete p.a; delete p.b; m.we.phases[p.id] = we; } else { p.a = a; p.b = b; if (anc === "m") { p.aa = ea.x; p.ba = eb.x; } m.we.phases[p.id] = range(we.from, we.to) ? we : { ...ph }; }
         // In die andere Schicht verschieben: Abschnitt samt Aufgaben (IDs bleiben, Haken gehen nicht verloren).
         const to = v("ep-shift");
         if (KEYS.includes(to) && to !== key) {
