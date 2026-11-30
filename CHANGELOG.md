@@ -2,6 +2,10 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.23 – 30.11.2026
+- Hinter „erledigt“ steht kein Name mehr (auch nicht bei mehreren Eingecheckten). Wer es war, bleibt intern gespeichert.
+- Auschecken bei mehreren Eingecheckten: Das Fenster fragt zuerst „Wer checkt jetzt aus?“ – keine Vorauswahl, erst nach dem Antippen einer Person geht es weiter.
+
 ## 1.28.22 – 30.11.2026
 - Die Liste bleibt immer so, wie man sie verlassen hat: kein automatisches Mitlaufen mehr nach 5 Minuten, kein Sprung beim Zurückwechseln aus einem anderen Reiter, und das Neuzeichnen im Hintergrund verschiebt nichts (die oberste sichtbare Zeile bleibt stehen). Zum laufenden Abschnitt springt die App nur noch beim Start und beim Wechsel von Tag, Schicht oder Person.
 

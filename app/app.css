@@ -1064,3 +1064,8 @@ ul.edlist > li.landed { animation: rzland .9s ease-out }
 ul.edlist li { flex-wrap: wrap }
 ul.edlist li .edtxt { flex: 1 1 150px }
 @media (prefers-reduced-motion: reduce) { ul.edlist li.new { animation: none } }
+/* 1.28.23 Auschecken bei mehreren: Person ausdrücklich wählen */
+.seg.cowho { display: flex; width: 100%; margin: 4px 0 0 }
+.cowho .segbtn { flex: 1; padding: 12px 10px; font-size: 16px; color: var(--ink) }
+.cowho .segbtn small { display: block; font-size: 12px; font-weight: 500; color: var(--muted) }
+.cowho .segbtn:hover { background: var(--accent-soft) }

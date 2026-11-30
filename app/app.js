@@ -1247,7 +1247,7 @@ export function mount(container, opts = {}) {
     return `<li class="ownrem${r.done ? " done" : ""}">
       <button class="check" data-remcheck="${esc(id)}" aria-pressed="${!!r.done}" ${canEdit ? "" : "disabled"}>
         <span class="box">${CHECK_SVG}</span>
-        <span class="txt"><span class="label">${esc(r.t)}</span><span class="sub">eigene Erinnerung${by ? " · von " + esc(by) : ""}</span>${r.done ? `<span class="who">erledigt${dn ? " · " + esc(dn) : ""}</span>` : ""}</span>
+        <span class="txt"><span class="label">${esc(r.t)}</span><span class="sub">eigene Erinnerung${by ? " · von " + esc(by) : ""}</span>${r.done ? `<span class="who">erledigt</span>` : ""}</span>
       </button>
       <span class="remtag" title="Erinnerung als Popup">${BELL_SVG}${esc(r.at)}</span>
       ${canEdit ? `<button class="skip" data-remdel="${esc(id)}" aria-label="Erinnerung löschen">×</button>` : ""}
@@ -1465,10 +1465,10 @@ export function mount(container, opts = {}) {
   const PILL = { now: '<span class="pill ok">jetzt</span>', late: '<span class="pill late">überfällig</span>', done: '<span class="pill done">erledigt</span>', later: '<span class="pill later">später</span>' };
 
   // Abgehakt: wer, aber keine Uhrzeit (keine Zeitkontrolle). Die Uhrzeit bleibt nur intern gespeichert.
+  // Abgehakt: nur „erledigt“/„entfällt“ – ab 1.28.23 ohne Namen (und ohne Uhrzeit). Wer es war, bleibt intern gespeichert.
   function whoLine(c) {
     if (!c) return "";
-    const name = personName(c.by);
-    return `${c.s === "na" ? "entfällt" : "erledigt"}${name ? " · " + esc(name) : ""}`;
+    return c.s === "na" ? "entfällt" : "erledigt";
   }
 
   function itemHtml(item, opts = {}) {
@@ -1511,7 +1511,7 @@ export function mount(container, opts = {}) {
   // Pflicht: bleibt immer sichtbar – bestätigte grau mit Name (ohne Uhrzeit), noch nicht fällige gestrichelt.
   function confirmLis(plan, key, ctx) {
     const canLog = typeof ctx === "number";
-    const lastWho = (last) => { const n = last ? personName(last.by) : ""; return n ? " · " + esc(n) : ""; };
+    const lastWho = () => ""; // ab 1.28.23 kein Name hinter „bestätigt“
     return plan.always[key].filter(a => a.kind === "confirm").map(a => {
       const st = confirmState(key, a, ctx), last = st.last;
       const flag = !st.ok && !st.later && state.coFlag === key && state.date === isoDate(new Date());
@@ -1537,7 +1537,7 @@ export function mount(container, opts = {}) {
     const canLog = typeof ctx === "number";
     // Rundgänge: nur „zuletzt HH:MM“ (wann wieder steht daneben), ohne Namen. Pflicht: nur der Name, keine Uhrzeit.
     const lastTime = (last) => last ? fmtTime(last.at) : "";
-    const lastWho = (last) => { const n = last ? personName(last.by) : ""; return n ? " · " + esc(n) : ""; };
+    const lastWho = () => ""; // ab 1.28.23 kein Name hinter „bestätigt“
     // Übersicht: sichtbar ist nur, was jetzt zählt (fällige Rundgänge, offene Pflicht); der Rest steckt in einer aufklappbaren Zeile.
     const open = state.sideOpen;
     const rhythmL = list.filter(a => a.kind === "rhythm").map(a => {
@@ -3056,7 +3056,9 @@ export function mount(container, opts = {}) {
     if (!open) { openPicker(); return; }
     const out = fmtMin(roundQ(nowMin()));
     let gross = toMin(out) - toMin(open.entry.in); if (gross < 0) gross += 1440;
-    state.checkout = { ...open, out, pause: suggestPause(gross), pauseTouched: false, note: open.entry.note || "" };
+    // Mehrere eingecheckt: erst ausdrücklich wählen, wer auscheckt (ab 1.28.23) – keine Vorauswahl.
+    const present = Object.values(timeOf(today)).filter(e => e && !e.out).length;
+    state.checkout = { ...open, out, pause: suggestPause(gross), pauseTouched: false, note: open.entry.note || "", whoOk: present <= 1 };
     renderCheckout();
   }
   // Früh- und Spätschicht checken erst aus, wenn ihre Schicht (Aufgaben und Pflicht-Bestätigungen) bei 100 % ist – unabhängig davon, wer was erledigt hat.
@@ -3080,9 +3082,18 @@ export function mount(container, opts = {}) {
     const openList = gate ? `<p>${SHIFT_META[gate.key].label}: noch <b>${gate.items.length + gate.confirms.length} offen</b> (${gate.pr.pct} %). Hake sie hier ab oder setze optionale Punkte auf „entfällt“. Bleibt etwas offen, ist ein Grund nötig.</p>
       <ul class="coopen">${gate.items.map(i => `<li><button class="corow" data-cocheck="${esc(i.id)}" title="Abhaken"><span class="cobox" aria-hidden="true"></span><span><b>${esc(i.t)}</b><small>${esc(i.phase.from)} ${esc(i.phase.title)}${i.optional ? " · optional" : ""}</small></span></button>${i.optional ? `<button class="btn sm" data-coskip="${esc(i.id)}">entfällt</button>` : ""}</li>`).join("")}${gate.confirms.map(a => `<li><button class="cobox" data-coconfirm="${esc(a.id)}" aria-label="${esc(a.t)} bestätigen"></button><span><b>${esc(a.t)}</b><small>Pflicht · einmal pro Schicht bestätigen</small></span></li>`).join("")}</ul>` : "";
     el.hidden = false;
+    if (others.length > 1 && !c.whoOk) {
+      el.innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="co-title"><div class="dialog">
+      <h2 id="co-title">Auschecken</h2>
+      <p>Mehrere Personen sind eingecheckt. Wer checkt jetzt aus?</p>
+      <div class="seg cowho">${others.map(([id, e]) => `<button class="segbtn" data-coid="${esc(id)}">${esc(personName(e.pid))} <small>${ROLE_LABEL[e.role] || ""}</small></button>`).join("")}</div>
+      <div class="row"><button class="btn ghost" data-co="cancel">Abbrechen</button></div>
+    </div></div>`;
+      return;
+    }
     el.innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="co-title"><div class="dialog">
       <h2 id="co-title">Auschecken</h2>
-      ${others.length > 1 ? `<div class="trow"><span>Wer</span><div class="seg">${others.map(([id, e]) => `<button class="segbtn${id === c.id ? " on" : ""}" data-coid="${esc(id)}">${esc(personName(e.pid))}</button>`).join("")}</div></div>` : `<p><b>${esc(personName(c.entry.pid))}</b> · ${ROLE_LABEL[c.entry.role]} · eingecheckt um ${c.entry.in}</p>`}
+      ${others.length > 1 ? `<div class="trow"><span>Wer checkt aus?</span><div class="seg">${others.map(([id, e]) => `<button class="segbtn${c.whoOk && id === c.id ? " on" : ""}" data-coid="${esc(id)}">${esc(personName(e.pid))}</button>`).join("")}</div></div>` : `<p><b>${esc(personName(c.entry.pid))}</b> · ${ROLE_LABEL[c.entry.role]} · eingecheckt um ${c.entry.in}</p>`}
       <div class="trow big"><label>Ende ${timeSelect("co-time", c.out)}</label><label>Pause ${pauseSelect("co-pause", c.pause)}</label></div>
       <label class="tnote">Notiz (optional) <input class="in" id="co-note" maxlength="200" value="${esc(c.note || "")}" placeholder="optional"></label>
       <p>Arbeitszeit: <b>${fmtHours(mins)} Std.</b> (${c.entry.in}–${c.out}, ${c.pause} Min. Pause)</p>
@@ -3137,7 +3148,7 @@ export function mount(container, opts = {}) {
     if (b.dataset.tstep) return stepSelect(b);
     if (b.dataset.coid) {
       const t = timeOf(state.checkout.date)[b.dataset.coid];
-      if (t) { let g = toMin(state.checkout.out) - toMin(t.in); if (g < 0) g += 1440; state.checkout = { ...state.checkout, id: b.dataset.coid, entry: t, pause: suggestPause(g), pauseTouched: false, note: t.note || "" }; renderCheckout(); }
+      if (t) { let g = toMin(state.checkout.out) - toMin(t.in); if (g < 0) g += 1440; state.checkout = { ...state.checkout, id: b.dataset.coid, entry: t, pause: suggestPause(g), pauseTouched: false, note: t.note || "", whoOk: true }; renderCheckout(); }
       return;
     }
     if (b.dataset.co === "cancel") { state.checkout = null; renderCheckout(); return; }
