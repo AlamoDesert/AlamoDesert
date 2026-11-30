@@ -2,6 +2,9 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.17 – 30.11.2026
+- Der Knopf im Erinnerungs-Bereich heißt jetzt „+ Eigene Erinnerung“ statt „+ Neu“.
+
 ## 1.28.16 – 30.11.2026
 - Aufgaben mit Erinnerung „immer – auch wenn schon erledigt“: Nach dem Abhaken bleibt die Erinnerung rechts stehen (abgehakt und grau), bis zur Uhrzeit das Fenster „Zur Sicherheit“ kommt.
 

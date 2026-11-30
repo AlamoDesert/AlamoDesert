@@ -1050,3 +1050,4 @@ li.na .check > .who { color: var(--na) }
 .tlrchip.item.done .rtxt { text-decoration: line-through } .tlrchip.item.done .rtxt b { color: var(--muted) }
 .tlrchip.item.done .box { background: var(--done); border-color: var(--done) }
 .tlrchip.item.done .box svg { opacity: 1 }
+.tllane-h { flex-wrap: wrap; row-gap: 4px } .tlh-r { flex-wrap: wrap; justify-content: flex-end } .tlradd { white-space: nowrap }
