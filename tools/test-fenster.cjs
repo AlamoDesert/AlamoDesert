@@ -352,6 +352,23 @@ srv.listen(0, async () => {
   await p.mouse.click(5, 5); await step(100);
   check(!(await q(p, "#fontpop").isVisible()), "Schrift: Klick daneben schließt das Fenster");
 
+  // Monatsplan einlesen und übernehmen (1.28.24: „Übernehmen“ war seit 1.17 wirkungslos – Namensgleichheit mit der Sicherungs-Übernahme)
+  { const XLSX = require(path.join(ROOT, "mac/node_modules/xlsx")), os = require("os");
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["DEZ", "Tag", "Vormittags", "Uhrzeit", "Anmerkung", "Nachmittags/Abends", "Uhrzeit", "Anmerkung"],
+      [1, "Di", "Test Anna", "08:00-15:30", "", "Test Plan", "15:30-23:00", "Turnier"]]), "Plan");
+    const f = path.join(os.tmpdir(), "rz-test-plan-dez.xlsx"); XLSX.writeFile(wb, f);
+    await q(p, '.tab[data-view="dienst"]').click(); await step(200);
+    await q(p, '[data-act2="roster-edit"]').click(); await step(200);
+    if (await q(p, "#pin-in").count()) { await q(p, "#pin-in").fill("1234"); await q(p, "#pinform button[type=submit]").click(); await step(800); }
+    await q(p, "#rzfile").setInputFiles(f); await p.waitForTimeout(1500); await step(100);
+    const prev = await q(p, ".card.imp").count();
+    await q(p, '[data-act2="import-apply"]').click(); await p.waitForTimeout(800); await step(100);
+    const cfg = await p.evaluate(() => JSON.parse(localStorage.getItem("rz2cfg")));
+    const d = cfg.roster["2026-12-01"], ben = cfg.people.find(x => x.name === "Test Plan");
+    check(prev === 1 && d && d.frueh.includes("pa") && ben && d.spaet.includes(ben.id) && d.notes && d.notes.spaet === "Turnier" && await q(p, ".card.imp").count() === 0, "Dienstplan: Monatsplan einlesen und „Übernehmen“ trägt ihn ein");
+    try { fs.unlinkSync(f); } catch {} }
+
   check(!errs.length, "keine Skriptfehler" + (errs.length ? ": " + errs.join(" | ") : ""));
   await b.close(); srv.close();
   console.log(fails ? `\n${fails} Prüfung(en) fehlgeschlagen` : "\nAlle Prüfungen bestanden");

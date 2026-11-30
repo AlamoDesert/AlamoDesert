@@ -2284,7 +2284,9 @@ function mount(container, opts = {}) {
         <div class="row"><button class="btn ghost" data-act2="import-cancel">Abbrechen</button><button class="btn primary" data-act2="import-apply">Übernehmen</button></div>
       </div></section>`;
   }
-  async function applyImport() {
+  // Eingelesenen Monatsplan übernehmen. Eigener Name: „applyImport“ ist die Sicherungs-Übernahme – derselbe Name
+  // überdeckte seit 1.17 diese Funktion, „Übernehmen“ tat nichts (behoben in 1.28.24).
+  async function applyRosterImport() {
     const ip = state.importPreview;
     if (!ip || ip.error || ip.loading) return;
     // Unbekannte Namen als Teammitglieder anlegen.
@@ -4707,7 +4709,7 @@ function mount(container, opts = {}) {
       if (a === "open-roster") { state.view = "dienst"; state.rosterMonth = state.date.slice(0, 7); state.rosterEdit = true; render(); return; }
       if (a === "export") return downloadBackup();
       if (a === "import-cancel") { state.importPreview = null; render(); return; }
-      if (a === "import-apply") { if (isUnlocked()) applyImport(); return; }
+      if (a === "import-apply") { if (isUnlocked()) applyRosterImport(); return; }
       if (a === "backup-dir") return chooseBackupDir();
       if (a === "backup-now") return writeBackup("manual");
       if (a === "backup-open") { if (NATIVE) NATIVE.openBackupDir(); return; }

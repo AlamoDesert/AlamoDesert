@@ -2,6 +2,9 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.24 – 30.11.2026
+- Monatsplan einlesen: „Übernehmen“ trägt den Plan wieder in den Dienstplan ein. Der Knopf war seit 1.17 wirkungslos, weil eine gleichnamige Funktion der Datensicherung ihn überdeckte.
+
 ## 1.28.23 – 30.11.2026
 - Hinter „erledigt“ steht kein Name mehr (auch nicht bei mehreren Eingecheckten). Wer es war, bleibt intern gespeichert.
 - Auschecken bei mehreren Eingecheckten: Das Fenster fragt zuerst „Wer checkt jetzt aus?“ – keine Vorauswahl, erst nach dem Antippen einer Person geht es weiter.
