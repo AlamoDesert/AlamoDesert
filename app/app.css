@@ -963,3 +963,10 @@ header.top.otherday .datelink { color: var(--other); font-weight: 700 }
 .tasklink { display: inline-flex; align-items: center; gap: 5px; text-decoration: none; white-space: nowrap }
 .tasklink svg, .edlink svg { width: 13px; height: 13px; flex: none }
 .edlink { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-size: 12px; font-weight: 600; color: var(--accent); vertical-align: 1px }
+
+/* 1.28.1 Ohne Kopfzeile: „+ Neu“ im Erinnerungs-Bereich, Umschalter/Hinweise rechts in der Leiste */
+.tlh-r { display: inline-flex; gap: 6px; align-items: center }
+.tlradd { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--now); background: var(--surface); color: var(--now); border-radius: 99px; padding: 3px 11px; font: inherit; font-size: 13px; font-weight: 700; letter-spacing: 0; text-transform: none; cursor: pointer }
+.tlradd svg { width: 13px; height: 13px }
+.tlradd:hover { background: var(--now-soft) }
+.pinright { margin-left: auto; display: inline-flex; gap: 8px; align-items: center }

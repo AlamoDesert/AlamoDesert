@@ -2,6 +2,9 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.1 – 30.11.2026
+- Heute ohne Kopfzeile „Fahrplan Früh-/Spätschicht“. „+ Neu“ für eigene Erinnerungen steht im Kopf des Erinnerungs-Bereichs rechts (der Bereich ist heute immer da), Umschalter Früh/Spät und „ⓘ Hinweise“ rechts in der Leiste „Den ganzen Tag“.
+
 ## 1.28.0 – 30.11.2026
 - Aufgaben können einen Link tragen (Verwaltung › Aufgaben-Plan › Aufgabe › „Link (optional)“), z. B. zu einer Datei in OneDrive oder Google Drive. Im Fahrplan steht dann rechts an der Aufgabe „Öffnen“; der Link öffnet im Browser. Nur Web-Adressen (https://…); fehlt „https://“, wird es ergänzt.
 

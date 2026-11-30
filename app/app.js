@@ -1659,8 +1659,9 @@ export function mount(container, opts = {}) {
         <span class="rtxt"><b>${LOOP_SVG}${a.every ? fmtMin(m) : "jederzeit"}</b> ${short(a.t)}${stc === " over" ? ` <em>überfällig</em>` : ""}</span></div>` });
     }
     lane.sort((x, y) => x.m - y.m);
-    laneHtml = !lane.length && !nDone ? "" : `<div class="tlsplit" data-split="remw" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Breite der Erinnerungen – ziehen oder Pfeiltasten, Doppelklick = Standard" title="Ziehen zum Verschieben · Doppelklick = Standard"></div>
-      <div class="tllane"><span class="tllane-h">Erinnerungen${nDone ? `<button class="tlrdone" data-toggle="_remdone" aria-expanded="${showDone}">${showDone ? "erledigte ausblenden" : `✓ ${nDone} erledigte`}</button>` : ""}</span>${lane.map(x => x.html).join("")}</div>
+    // Ab 1.28.1 steht „+ Neu“ (neue Erinnerung) im Kopf des Erinnerungs-Bereichs – der Bereich ist heute deshalb immer da.
+    laneHtml = !lane.length && !nDone && !canRem ? "" : `<div class="tlsplit" data-split="remw" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Breite der Erinnerungen – ziehen oder Pfeiltasten, Doppelklick = Standard" title="Ziehen zum Verschieben · Doppelklick = Standard"></div>
+      <div class="tllane"><span class="tllane-h"><span>Erinnerungen</span><span class="tlh-r">${nDone ? `<button class="tlrdone" data-toggle="_remdone" aria-expanded="${showDone}">${showDone ? "erledigte ausblenden" : `✓ ${nDone} erledigte`}</button>` : ""}${canRem ? `<button class="tlradd" data-remadd="${key}" title="Neue Erinnerung">${BELL_SVG}+ Neu</button>` : ""}</span></span>${lane.map(x => x.html).join("")}</div>
       ${lane.map(x => `<span class="tlbell${x.done ? " done" : ""}${x.rh ? " rh" : ""}" data-at="${x.m}" aria-hidden="true">${x.rh ? LOOP_SVG : BELL_SVG}</span><span class="tlconn${x.done ? " done" : ""}${x.rh ? " rh" : ""}" data-at="${x.m}" aria-hidden="true"></span>`).join("")}`;
     const sun = sunsetMin(state.date);
     if (sun != null && sun >= S - 60 && sun <= E) ev.push({ m: sun, ord: 5, html: tlRow(fmtMin(sun), "sun", `<span class="tlsun" title="Sonnenuntergang in ${esc(locOf().name)}">${SUN_SVG}Sonnenuntergang</span>`, " small") });
@@ -1805,7 +1806,10 @@ export function mount(container, opts = {}) {
       return `<span class="pin ${cls}${a.important ? " important" : ""}"><button class="pintap" ${st.ok ? "data-unlog" : "data-log"}="${esc(a.id)}" data-shift="${key}" aria-pressed="${!!st.ok}" ${canLog ? "" : "disabled"} title="${esc(tip)}${a.s ? " · " + esc(a.s) : ""}${st.ok ? " – Haken antippen nimmt zurück" : ""}"><span class="box" aria-hidden="true">${CHECK_SVG}</span>${esc(a.t)}${st.later ? ` <small>ab ${esc(a.from)}</small>` : ""}</button></span>`;
     });
     const pinOk = pins.filter(x => x.includes('class="pin ok')).length;
-    const pinBar = pins.length ? `<div class="pinbar" id="pinbar"><span class="pinlbl">Den ganzen Tag · ${pinOk}/${pins.length}</span>${pins.join("")}</div>` : "";
+    // Heute ohne Kopfzeile „Fahrplan …“ (ab 1.28.1): Schicht-Umschalter und Hinweise stehen rechts in der Leiste „Den ganzen Tag“.
+    const segHtml = role ? "" : `<div class="seg" role="group" aria-label="Schicht wählen">${seg}</div>`;
+    const barRight = isLive ? `${segHtml}${hintBtn}` : "";
+    const pinBar = pins.length || barRight ? `<div class="pinbar" id="pinbar">${pins.length ? `<span class="pinlbl">Den ganzen Tag · ${pinOk}/${pins.length}</span>${pins.join("")}` : ""}${barRight ? `<span class="pinright">${barRight}</span>` : ""}</div>` : "";
     const hintBox = isLive && hints.length && hintOpen ? `<ul class="hints tlhints">${hints.map(a => `<li class="${a.important ? "important" : ""}"><span class="label">${esc(a.t)}</span>${a.s ? ` <span class="sub">${esc(a.s)}</span>` : ""}</li>`).join("")}</ul>` : "";
     const hin = handIn(key), hinRead = hin && handRead(key, hin), mine = state.notes[key], mineHas = !!(mine && mine.text && mine.text.trim());
     const canNote = !state.readOnly && !(state.viewOnly && !cp);
@@ -1814,7 +1818,7 @@ export function mount(container, opts = {}) {
         <button class="btn sm hwrite${mineHas ? " has" : ""}" data-noteedit="${key}" ${canNote ? "" : "disabled"} title="${mineHas ? esc(mine.text) : ""}">✎ ${mineHas ? "Übergabe bearbeiten" : "Übergabe schreiben"}</button></div>`;
     return `${back}${banner}<div class="schicht cols-1${isLive ? " noside" : ""}" style="--side:${lay.side}px">
       <section class="card boardcard">
-        <div class="chead"><h2>${title} ${meta.label}</h2>${isLive ? "" : `<span class="hint">${s.start}–${s.end} · ${pr.done}/${pr.total} erledigt</span>`}${role ? "" : `<div class="seg" role="group" aria-label="Schicht wählen">${seg}</div>`}${canRem ? `<button class="btn sm remadd" data-remadd="${key}">${BELL_SVG}+ Erinnerung</button>` : ""}${hintBtn}</div>
+        ${isLive ? "" : `<div class="chead"><h2>${title} ${meta.label}</h2>${isLive ? "" : `<span class="hint">${s.start}–${s.end} · ${pr.done}/${pr.total} erledigt</span>`}${role ? "" : `<div class="seg" role="group" aria-label="Schicht wählen">${seg}</div>`}</div>`}
         ${isLive ? "" : `<div class="bar flat"><i style="width:${pr.pct}%"></i></div>`}
         ${otherOpen && !isLive ? (role ? `<div class="othersum">${SHIFT_META[other].label}: <b>${otherOpen} offen geblieben</b></div>` : `<button class="othersum" data-shiftsel="${other}">${SHIFT_META[other].label}: <b>${otherOpen} offen geblieben</b> – ansehen</button>`) : ""}
         ${pinBar}<div class="cbody board"><div class="board-in">${hintBox}${stops}</div></div>${dock}
