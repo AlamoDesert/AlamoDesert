@@ -2,6 +2,10 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.9 – 30.11.2026
+- Abhaken im Abschnitt: Die Aufgabe bleibt an ihrer Stelle und behält ihre Höhe. Erledigte rutschen nicht mehr nach unten, „erledigt · Name“ steht rechts in derselben Zeile statt darunter.
+- Unterpunkte bleiben auch nach dem Erledigen ausgeklappt (zuklappen weiter über den Pfeil).
+
 ## 1.28.8 – 30.11.2026
 - Aufgaben mit Unterpunkten: Im Aufgaben-Plan unter „Unterpunkte“ einen Punkt pro Zeile eintragen. Im Fahrplan stehen die Punkte ausgeklappt unter der Aufgabe, rechts Fortschritt und Zähler (z. B. 1/3) mit Pfeil zum Zu- und Aufklappen. Sind alle abgehakt, ist die Aufgabe erledigt und klappt zu. Die Aufgabe als Ganzes abhaken geht weiter.
 

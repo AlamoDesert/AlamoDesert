@@ -600,7 +600,7 @@ export function mount(container, opts = {}) {
     month: {},           // date -> { checks, plan }
     names: {},
     expanded: new Set(),
-    subToggle: new Set(), // Aufgaben mit Unterpunkten, die von Hand anders stehen als üblich (offen = zugeklappt, erledigt = aufgeklappt)
+    subToggle: new Set(), // Aufgaben mit Unterpunkten, die von Hand zugeklappt sind
     confirm: null,       // zweistufiges Löschen
     mode: "loading",
     readOnly: false,
@@ -1110,7 +1110,6 @@ export function mount(container, opts = {}) {
     const next = { ...state.checks, ...patch };
     for (const [k, v] of Object.entries(patch)) if (!v) delete next[k];
     state.checks = next;
-    for (const k of Object.keys(patch)) state.subToggle.delete(k);
     state.month = { ...state.month, [state.date]: { checks: next, plan: state.dayPlan, snap: state.daySnap } };
     // Abschnitt komplett (erledigt oder „entfällt“) → wieder zuklappen, auch wenn er vorher von Hand aufgeklappt wurde.
     const d = derive(P()), anyOn = Object.values(patch).some(Boolean);
@@ -1471,16 +1470,16 @@ export function mount(container, opts = {}) {
     const tag = (opts.showPhase ? `<span class="tag">${esc(item.phase.title)} · bis ${item.phase.to}</span>` : "") + (item.remind && (!c || item.remindAlways) ? `<span class="remtag" title="${item.remindAlways ? "Erinnerung als Popup, auch wenn schon erledigt" : "Erinnerung als Popup"}">${BELL_SVG}${esc(item.remind)}</span>` : "");
     // „entfällt“ sperrt den Haken für diesen Tag; nur „rückgängig“ gibt ihn wieder frei.
     const na = !!c && c.s === "na";
-    // Unterpunkte (Variante B, ab 1.28.8): offen = ausgeklappt, erledigt = zugeklappt; rechts Balken, Zähler und Pfeil zum Umschalten.
+    // Unterpunkte (Variante B, ab 1.28.8): ausgeklappt (ab 1.28.9 auch erledigt – nichts verrutscht); rechts Balken, Zähler und Pfeil zum Zuklappen.
     const subs = item.sub || [], done = !!c && c.s === "done", subOn = (u) => done || !!state.checks[u.id];
     const nOn = subs.filter(subOn).length, part = subs.length && !c && nOn > 0;
-    const unfold = subs.length && !na && (!c !== state.subToggle.has(item.id));
+    const unfold = subs.length && !na && !state.subToggle.has(item.id);
     const fold = subs.length && !na ? `<button class="sfold${nOn === subs.length ? " full" : ""}" data-subfold="${esc(item.id)}" aria-expanded="${!!unfold}" aria-label="${unfold ? "Unterpunkte zuklappen" : "Unterpunkte aufklappen"}"><span class="sbar"><i style="width:${Math.round(nOn / subs.length * 100)}%"></i></span><span class="scnt">${nOn}/${subs.length}</span><svg class="schev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>` : "";
     const subHtml = unfold ? `<div class="sitems">${subs.map(u => `<button class="sitem${subOn(u) ? " on" : ""}" data-subid="${esc(u.id)}" data-subof="${esc(item.id)}" aria-pressed="${subOn(u)}"${na ? " disabled" : ""}><span class="box">${CHECK_SVG}</span><span class="slbl">${esc(u.t)}</span></button>`).join("")}</div>` : "";
     return `<li class="${cls}${subs.length ? " hassub" : ""}${part ? " part" : ""}">
       <button class="check" data-id="${esc(item.id)}" aria-pressed="${c && c.s === "done" ? "true" : "false"}"${na ? ' disabled aria-disabled="true" title="Entfällt heute – zum Abhaken erst „rückgängig“ tippen"' : ""}>
         <span class="box">${na ? "" : CHECK_SVG}</span>
-        <span class="txt"><span class="label">${esc(item.t)}</span>${item.link ? `<span class="hasl" title="Hat einen Link">${LINK_SVG}</span>` : ""}${tag}${item.s ? `<span class="sub">${esc(item.s)}</span>` : ""}${c ? `<span class="who">${whoLine(c)}</span>` : ""}</span>
+        <span class="txt"><span class="label">${esc(item.t)}</span>${item.link ? `<span class="hasl" title="Hat einen Link">${LINK_SVG}</span>` : ""}${tag}${item.s ? `<span class="sub">${esc(item.s)}</span>` : ""}</span>${c ? `<span class="who">${whoLine(c)}</span>` : ""}
       </button>
       ${item.link ? `<a class="golink tasklink" href="${esc(item.link)}" target="_blank" rel="noopener noreferrer" title="${esc(item.link)}">${LINK_SVG}Link öffnen</a>` : ""}
       ${checkinsOn() && /check-?ins?\b/i.test(item.t) ? `<button class="golink" data-goview="erstattung" title="Check-ins öffnen">Check-ins ›</button>` : ""}
@@ -1798,7 +1797,7 @@ export function mount(container, opts = {}) {
         ? `<button class="stop-head" data-toggle="${esc(p.id)}" aria-expanded="${!collapsed}" aria-label="${esc(p.title)}, ${label}, ${collapsed ? "aufklappen" : "zuklappen"}">${head}</button>`
         : `<div class="stop-head">${head}</div>`;
       const hint = p.hint && (st === "now" || st === "late") ? `<div class="phint">${esc(p.hint)}</div>` : "";
-      const items = collapsed ? "" : `<ul class="items">${[...p.items].sort((x, y) => (state.checks[x.id] ? 1 : 0) - (state.checks[y.id] ? 1 : 0)).map(i => itemHtml(d.item[i.id])).join("") || '<li class="empty">Keine Aufgaben.</li>'}</ul>`;
+      const items = collapsed ? "" : `<ul class="items">${p.items.map(i => itemHtml(d.item[i.id])).join("") || '<li class="empty">Keine Aufgaben.</li>'}</ul>`;
       return `<section class="stop is-${st}${soon ? " soon" : ""}" id="phase-${esc(p.id)}">${headEl}${hint}${items}</section>`;
     };
     const noPhases = `<div class="empty">Für diese Schicht sind keine Abschnitte geplant (Verwaltung › Aufgaben-Plan).</div>`;
