@@ -3097,7 +3097,10 @@ export function mount(container, opts = {}) {
     const mins = workedMin({ in: c.entry.in, out: c.out, pause: c.pause });
     const gate = checkoutGate(c);
     const openList = gate ? `<p>${SHIFT_META[gate.key].label}: noch <b>${gate.items.length + gate.confirms.length} offen</b> (${gate.pr.pct} %). Hake sie hier ab oder setze optionale Punkte auf „entfällt“. Bleibt etwas offen, ist ein Grund nötig.</p>
-      <ul class="coopen">${gate.items.map(i => `<li><button class="corow" data-cocheck="${esc(i.id)}" title="Abhaken"><span class="cobox" aria-hidden="true"></span><span><b>${esc(i.t)}</b><small>${esc(i.phase.from)} ${esc(i.phase.title)}${i.optional ? " · optional" : ""}</small></span></button>${i.optional ? `<button class="btn sm" data-coskip="${esc(i.id)}">entfällt</button>` : ""}</li>`).join("")}${gate.confirms.map(a => `<li><button class="cobox" data-coconfirm="${esc(a.id)}" aria-label="${esc(a.t)} bestätigen"></button><span><b>${esc(a.t)}</b><small>Pflicht · einmal pro Schicht bestätigen</small></span></li>`).join("")}</ul>` : "";
+      <ul class="coopen">${gate.items.map(i => i.sub && i.sub.length
+        // Aufgabe mit Unterpunkten: nur die Unterpunkte sind abhakbar (ab 1.28.27).
+        ? `<li class="cosub"><span><b>${esc(i.t)}</b><small>${esc(i.phase.from)} ${esc(i.phase.title)} · Unterpunkte abhaken</small></span></li>${i.sub.map(u => { const on = !!state.checks[u.id]; return `<li class="cosubrow${on ? " on" : ""}"><button class="corow" data-cosub="${esc(u.id)}" data-subof="${esc(i.id)}" aria-pressed="${on}"><span class="cobox" aria-hidden="true">${on ? CHECK_SVG : ""}</span><span>${esc(u.t)}</span></button></li>`; }).join("")}`
+        : `<li><button class="corow" data-cocheck="${esc(i.id)}" title="Abhaken"><span class="cobox" aria-hidden="true"></span><span><b>${esc(i.t)}</b><small>${esc(i.phase.from)} ${esc(i.phase.title)}${i.optional ? " · optional" : ""}</small></span></button>${i.optional ? `<button class="btn sm" data-coskip="${esc(i.id)}">entfällt</button>` : ""}</li>`).join("")}${gate.confirms.map(a => `<li><button class="cobox" data-coconfirm="${esc(a.id)}" aria-label="${esc(a.t)} bestätigen"></button><span><b>${esc(a.t)}</b><small>Pflicht · einmal pro Schicht bestätigen</small></span></li>`).join("")}</ul>` : "";
     el.hidden = false;
     if (others.length > 1 && !c.whoOk) {
       el.innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="co-title"><div class="dialog">
@@ -3172,6 +3175,7 @@ export function mount(container, opts = {}) {
     // Offene Punkte direkt im Fenster erledigen; „Zurück zur Schicht“ markiert sie im Fahrplan.
     const stamp = (st) => ({ s: st, by: actorId(), at: new Date().toISOString() });
     if (b.dataset.cocheck) { setCheck(b.dataset.cocheck, stamp("done")); renderCheckout(); return; }
+    if (b.dataset.cosub) { toggleSub(b.dataset.subof, b.dataset.cosub, stamp("done")); renderCheckout(); return; }
     if (b.dataset.coskip) { setCheck(b.dataset.coskip, stamp("na")); renderCheckout(); return; }
     if (b.dataset.coconfirm) { const g = checkoutGate(state.checkout); if (g) logAlways(g.key, b.dataset.coconfirm); renderCheckout(); return; }
     if (b.dataset.co === "flag") {
@@ -3313,6 +3317,7 @@ export function mount(container, opts = {}) {
         ${done ? `<p class="trdone">Schon ${whoLine(done)} – bitte kurz kontrollieren, ob alles passt.</p>` : ""}
         <div class="row"><button class="btn" data-trsnooze="${esc(tr.id)}">In 10 Minuten erinnern</button>${done
           ? `<button class="btn primary done" data-trok="${esc(tr.id)}">Kontrolliert</button>`
+          : tr.kind === "item" && tr.item.sub && tr.item.sub.length ? `<button class="btn primary" data-trjump="${esc(tr.id)}">Zur Aufgabe</button>`
           : `<button class="btn primary done" data-trdone="${esc(tr.id)}" ${attrs}>Erledigt</button>`}</div>
       </div></div>`;
       return;
@@ -3351,6 +3356,7 @@ export function mount(container, opts = {}) {
     if (b.dataset.trsnooze) { snoozeTaskRem(b.dataset.trsnooze, 10 * 60000); state.taskRem = null; el2clear(); return; }
     // Erledigte Aufgabe kontrolliert: für heute nicht mehr erinnern.
     if (b.dataset.trok) { snoozeTaskRem(b.dataset.trok, 24 * 3600000); state.taskRem = null; el2clear(); return; }
+    if (b.dataset.trjump) { const it = derive(P()).item[b.dataset.trjump]; snoozeTaskRem(b.dataset.trjump, 10 * 60000); state.taskRem = null; el2clear(); if (it) jumpTo("phase-" + it.phase.id); return; }
     if (b.dataset.trdone) {
       const id = b.dataset.trdone, kind = b.dataset.trkind;
       snoozeTaskRem(id, kind === "rhythm" ? 10 * 60000 : 24 * 3600000); state.taskRem = null;
@@ -4784,7 +4790,16 @@ export function mount(container, opts = {}) {
     if (t.dataset.trctl) { if (needPerson()) return; snoozeTaskRem(t.dataset.trctl, 24 * 3600000); render(); return; }
     if (t.dataset.subfold) { const id = t.dataset.subfold; state.subToggle.has(id) ? state.subToggle.delete(id) : state.subToggle.add(id); render(); return; }
     if (t.dataset.subid) return toggleSub(t.dataset.subof, t.dataset.subid, stamp("done"));
-    if (t.dataset.id) { const c = state.checks[t.dataset.id]; if (c && c.s === "na") return; setCheck(t.dataset.id, c && c.s === "done" ? null : stamp("done")); }
+    if (t.dataset.id) {
+      // Aufgabe mit Unterpunkten (ab 1.28.27): nicht über die Hauptaufgabe abhaken – erledigt ist sie, wenn alle Unterpunkte abgehakt sind.
+      const it = derive(P()).item[t.dataset.id];
+      if (it && it.sub && it.sub.length) {
+        if (t.closest(".tllane")) jumpTo("phase-" + it.phase.id);
+        else { const id = t.dataset.id; state.subToggle.has(id) ? state.subToggle.delete(id) : state.subToggle.add(id); render(); }
+        return;
+      }
+      const c = state.checks[t.dataset.id]; if (c && c.s === "na") return; setCheck(t.dataset.id, c && c.s === "done" ? null : stamp("done"));
+    }
     else if (t.dataset.skip) { const c = state.checks[t.dataset.skip]; setCheck(t.dataset.skip, c && c.s === "na" ? null : stamp("na")); }
   });
   main.addEventListener("pointerdown", (e) => {

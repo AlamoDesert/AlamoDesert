@@ -1069,3 +1069,12 @@ ul.edlist li .edtxt { flex: 1 1 150px }
 .cowho .segbtn { flex: 1; padding: 12px 10px; font-size: 16px; color: var(--ink) }
 .cowho .segbtn small { display: block; font-size: 12px; font-weight: 500; color: var(--muted) }
 .cowho .segbtn:hover { background: var(--accent-soft) }
+/* 1.28.27 Auschecken: Aufgabe mit Unterpunkten – nur die Unterpunkte sind abhakbar */
+.coopen li.cosub { padding-bottom: 4px }
+.coopen li.cosub small { display: block; font-size: 12.5px; color: var(--muted) }
+.coopen li.cosubrow { padding: 6px 12px 6px 34px; border-top: 0 }
+.coopen li.cosubrow .cobox { width: 24px; height: 24px; display: grid; place-items: center }
+.coopen li.cosubrow.on { background: var(--surface) }
+.coopen li.cosubrow.on .cobox { background: var(--done); border-color: var(--done) }
+.coopen li.cosubrow.on .cobox svg { width: 14px; height: 14px; opacity: 1 }
+.coopen li.cosubrow.on span:last-child { color: var(--muted); text-decoration: line-through }

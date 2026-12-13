@@ -2,6 +2,9 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.27 – 13.12.2026
+- Aufgaben mit Unterpunkten lassen sich nicht mehr über die Hauptaufgabe abhaken. Erledigt ist sie, sobald alle Unterpunkte abgehakt sind. Ein Tipp auf die Hauptaufgabe klappt die Unterpunkte auf und zu; im Erinnerungs-Fenster heißt der Knopf „Zur Aufgabe“; im Auschecken-Fenster stehen die Unterpunkte einzeln zum Abhaken.
+
 ## 1.28.26 – 13.12.2026
 - Erinnerung rechts: Der Pfeil „Zur Aufgabe“ springt auch dann zur Aufgabe, wenn sie schon abgehakt und ihr Abschnitt erledigt ist (er klappt den Abschnitt dafür auf).
 
