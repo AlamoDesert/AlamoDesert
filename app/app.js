@@ -1802,7 +1802,8 @@ export function mount(container, opts = {}) {
   function jumpTo(id) {
     if (id.startsWith("phase-") && id !== "phase-own") {
       const pid = id.slice(6), el0 = $(id);
-      if (!el0 || !el0.querySelector("ul.items")) { state.expanded.add(pid); render(); }
+      // Erledigte Abschnitte stecken in der Zeile „✓ … erledigt“ – die mit aufklappen, sonst gibt es kein Ziel (ab 1.28.26).
+      if (!el0 || !el0.querySelector("ul.items")) { state.expanded.add(pid); state.expanded.add("_done"); render(); }
     }
     const el = $(id); if (!el) return;
     el.scrollIntoView({ block: "nearest", behavior: "smooth" });

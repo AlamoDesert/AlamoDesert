@@ -2,6 +2,9 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.26 – 13.12.2026
+- Erinnerung rechts: Der Pfeil „Zur Aufgabe“ springt auch dann zur Aufgabe, wenn sie schon abgehakt und ihr Abschnitt erledigt ist (er klappt den Abschnitt dafür auf).
+
 ## 1.28.25 – 30.11.2026
 - Ist alles abgehakt (Schicht bei 100 %), fragt ein Fenster: „Alles erledigt – jetzt auschecken?“. „Auschecken“ öffnet direkt das Auschecken-Fenster, „Noch nicht“ schließt es. Die Frage kommt pro Schicht und Tag nur einmal.
 
