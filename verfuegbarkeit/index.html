@@ -77,7 +77,8 @@ button:disabled { opacity: .45; cursor: default }
 .notes input { font: inherit; font-size: 16px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); min-width: 0 }
 
 .bar { position: fixed; left: 0; right: 0; bottom: var(--cut, 0px); z-index: 5; background: var(--surface); border-top: 1px solid var(--line);
-  padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)) }
+  /* unten Luft für den Home-Balken des iPhones, auch wenn die App keinen Sicherheitsabstand meldet */
+  padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(12px + max(env(safe-area-inset-bottom, 0px), 22px)) max(16px, env(safe-area-inset-left, 0px)) }
 .bar .inner { max-width: 720px; margin: 0 auto; display: grid; gap: 8px }
 .quick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px }
 .quick .qlab { font-size: .82rem; color: var(--muted) }
