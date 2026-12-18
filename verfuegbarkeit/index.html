@@ -30,7 +30,7 @@
 [hidden] { display: none !important }
 body { background: var(--bg); color: var(--fg); font: 15px/1.4 var(--font-body);
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
-  padding-block: 14px 28px; }
+  padding-block: 14px calc(var(--bar-h, 150px) + var(--cut, 0px) + 20px); }
 .wrap { max-width: 720px; margin: 0 auto; display: grid; gap: 12px }
 header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px }
 h1 { font: 700 1.4rem/1.1 var(--font-display); margin: 0; text-wrap: balance }
@@ -76,9 +76,9 @@ button:disabled { opacity: .45; cursor: default }
 .notes label { display: grid; gap: 3px; font-size: .78rem; color: var(--muted) }
 .notes input { font: inherit; font-size: 16px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); min-width: 0 }
 
-/* Farbauswahl klebt oben: unten fest angeheftete Leisten ragen in der Claude-App aus dem sichtbaren Bereich. */
-.bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); padding-block: 8px; margin-block: -4px; border-bottom: 1px solid var(--line) }
-.bar .inner { display: grid; gap: 8px }
+.bar { position: fixed; left: 0; right: 0; bottom: var(--cut, 0px); z-index: 5; background: var(--surface); border-top: 1px solid var(--line);
+  padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)) }
+.bar .inner { max-width: 720px; margin: 0 auto; display: grid; gap: 8px }
 .quick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px }
 .quick .qlab { font-size: .82rem; color: var(--muted) }
 .qchip { flex: none; min-height: 34px; padding: 4px 12px; border-radius: 999px; font-size: .88rem; display: inline-flex; align-items: center; gap: 6px }
@@ -102,7 +102,7 @@ button:disabled { opacity: .45; cursor: default }
 .brush[aria-pressed="true"] { border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg) inset }
 .primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 700 }
 .err { color: var(--danger); margin: 0 }
-.toast { position: fixed; left: 50%; transform: translateX(-50%); top: calc(12px + env(safe-area-inset-top, 0px)); background: var(--fg); color: var(--bg);
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 170px; background: var(--fg); color: var(--bg);
   padding: 8px 14px; border-radius: 8px; font-size: .9rem; z-index: 6; max-width: calc(100% - 32px) }
 @media (prefers-reduced-motion: no-preference) { .cell { transition: background-color .12s, border-color .12s } }
 @media (max-width: 420px) {
@@ -129,22 +129,22 @@ button:disabled { opacity: .45; cursor: default }
   </div>
   <div class="summary" id="summary"></div>
   <p class="err" id="error" hidden></p>
-  <div class="bar" id="bar" hidden>
-    <div class="inner">
-      <div class="quick" id="quick" role="group" aria-label="Hinweis zur Schicht" hidden></div>
-      <form id="ownform" class="ownform" hidden><input id="own" type="text" autocomplete="off" placeholder="Eigener Hinweis, z. B. Später (ab 18 Uhr)" aria-label="Eigener Hinweis"><button type="submit" class="primary">Übernehmen</button></form>
-      <div class="brushes" id="brushes" role="group" aria-label="Farbe zum Eintragen">
-        <button type="button" class="brush ok" data-brush="ok">Verfügbar<small>kann</small></button>
-        <button type="button" class="brush maybe" data-brush="maybe">Vielleicht<small>eingeschränkt / unsicher</small></button>
-        <button type="button" class="brush no" data-brush="no">Kann nicht<small>= leeres Feld</small></button>
-        <button type="button" class="brush undo" id="undo" disabled aria-label="Rückgängig" title="Rückgängig">↶<small>zurück</small></button>
-      </div>
-    </div>
-  </div>
   <div class="list" id="list"></div>
   <div class="endsave" id="endsave" hidden><button type="button" class="primary savebtn" id="save2" disabled>Excel speichern</button></div>
 </div>
 
+<div class="bar" id="bar" hidden>
+  <div class="inner">
+    <div class="quick" id="quick" role="group" aria-label="Hinweis zur Schicht" hidden></div>
+    <form id="ownform" class="ownform" hidden><input id="own" type="text" autocomplete="off" placeholder="Eigener Hinweis, z. B. Später (ab 18 Uhr)" aria-label="Eigener Hinweis"><button type="submit" class="primary">Übernehmen</button></form>
+    <div class="brushes" id="brushes" role="group" aria-label="Farbe zum Eintragen">
+      <button type="button" class="brush ok" data-brush="ok">Verfügbar<small>kann</small></button>
+      <button type="button" class="brush maybe" data-brush="maybe">Vielleicht<small>eingeschränkt / unsicher</small></button>
+      <button type="button" class="brush no" data-brush="no">Kann nicht<small>= leeres Feld</small></button>
+      <button type="button" class="brush undo" id="undo" disabled aria-label="Rückgängig" title="Rückgängig">↶<small>zurück</small></button>
+    </div>
+  </div>
+</div>
 
 <script>
 "use strict";
@@ -544,6 +544,7 @@ function toast(msg) {
   let t = document.querySelector(".toast");
   if (!t) { t = el("div", "toast"); t.setAttribute("role", "status"); document.body.appendChild(t); }
   t.textContent = msg; t.hidden = false;
+  t.style.bottom = (document.querySelector(".bar").offsetHeight + cut + 12) + "px";
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
 }
 function showError(e) { $("error").textContent = e?.message || String(e); $("error").hidden = false; }
@@ -688,6 +689,7 @@ function persistSoon() {
 function showBook(on) {
   $("empty").hidden = on; $("bar").hidden = !on; 
   $("summary").hidden = !on; $("list").hidden = !on; $("actions").hidden = !on; $("endsave").hidden = !on;
+  fitBar();
 }
 async function loadFile(name, buf, saved) {
   $("error").hidden = true;
@@ -712,6 +714,31 @@ document.addEventListener("drop", async (ev) => {
   const f = ev.dataTransfer?.files?.[0];
   if (f) await loadFile(f.name, await f.arrayBuffer());
 });
+
+// Platz unter der Liste = tatsächliche Höhe der unteren Leiste.
+const bar = document.querySelector(".bar");
+const fitBar = () => document.documentElement.style.setProperty("--bar-h", bar.offsetHeight + "px");
+if (typeof ResizeObserver === "function") new ResizeObserver(fitBar).observe(bar);
+window.addEventListener("resize", fitBar);
+fitBar();
+
+// In der Claude-App ist der Rahmen der Seite höher als der sichtbare Bildschirm: unten fehlt ein Stück.
+// Ein unsichtbares, bildschirmhohes Element zeigt per IntersectionObserver, wie weit es tatsächlich sichtbar ist
+// (bei eingebetteten Seiten rechnet der Browser bis zum echten Bildschirm); um den Rest rückt die Leiste nach oben.
+let cut = 0;
+if (typeof IntersectionObserver === "function") {
+  const probe = document.createElement("div");
+  probe.setAttribute("aria-hidden", "true");
+  probe.style.cssText = "position:fixed;left:0;top:0;width:1px;height:100%;visibility:hidden;pointer-events:none";
+  document.body.appendChild(probe);
+  const steps = Array.from({ length: 101 }, (_, i) => i / 100);
+  new IntersectionObserver(([e]) => {
+    if (!e || !e.isIntersecting || !e.boundingClientRect.height) return;
+    const hidden = Math.round(e.boundingClientRect.bottom - e.intersectionRect.bottom);
+    const next = hidden > 4 && hidden < e.boundingClientRect.height * 0.6 ? hidden : 0;
+    if (next !== cut) { cut = next; document.documentElement.style.setProperty("--cut", cut + "px"); }
+  }, { threshold: steps }).observe(probe);
+}
 renderQuick();
 setBrush("ok");
 if (typeof DecompressionStream !== "function") showError("Dieser Browser ist zu alt. Bitte Safari 16.4+, Chrome oder Firefox nehmen.");
