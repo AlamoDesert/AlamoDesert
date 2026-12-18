@@ -27,6 +27,7 @@
   --no-bg: #52201b; --no-fg: #ffc2b9; --no-line: #c0574a;
   --weekend: #171c19; --danger: #f08a7a; color-scheme: dark }
 * { box-sizing: border-box }
+[hidden] { display: none !important }
 body { background: var(--bg); color: var(--fg); font: 15px/1.4 var(--font-body);
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
   padding-block: 14px calc(var(--bar-h, 150px) + 20px); }
@@ -75,6 +76,15 @@ button:disabled { opacity: .45; cursor: default }
 .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--surface); border-top: 1px solid var(--line);
   padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)) }
 .bar .inner { max-width: 720px; margin: 0 auto; display: grid; gap: 8px }
+.quick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px }
+.quick .qlab { font-size: .82rem; color: var(--muted) }
+.qchip { flex: none; min-height: 34px; padding: 4px 12px; border-radius: 999px; font-size: .88rem; display: inline-flex; align-items: center; gap: 6px }
+.qchip[aria-pressed="true"] { background: var(--maybe-bg); color: var(--maybe-fg); border-color: var(--maybe-line); font-weight: 700 }
+.qchip .del { opacity: .6; font-size: 1rem; line-height: 1; padding: 0 2px }
+.qchip.add { color: var(--accent) }
+.ownform { display: flex; gap: 6px }
+.ownform input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg) }
+.ownform button { min-height: 40px }
 .brushes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px }
 .brush { display: grid; justify-items: center; align-content: center; gap: 0; padding: 6px 4px; min-height: 52px; font-weight: 700; line-height: 1.15; border-width: 2px }
 .brush small { font-weight: 400; font-size: .72rem; opacity: .85 }
@@ -114,6 +124,8 @@ button:disabled { opacity: .45; cursor: default }
 
 <div class="bar">
   <div class="inner">
+    <div class="quick" id="quick" role="group" aria-label="Hinweis für Vielleicht" hidden></div>
+    <form id="ownform" class="ownform" hidden><input id="own" type="text" autocomplete="off" placeholder="Eigener Hinweis, z. B. Später (ab 18 Uhr)" aria-label="Eigener Hinweis"><button type="submit" class="primary">Übernehmen</button></form>
     <div class="brushes" id="brushes" role="group" aria-label="Farbe zum Eintragen">
       <button type="button" class="brush ok" data-brush="ok">Verfügbar<small>kann</small></button>
       <button type="button" class="brush maybe" data-brush="maybe">Vielleicht<small>eingeschränkt / unsicher</small></button>
@@ -293,7 +305,9 @@ function buildGrid() {
     };
   });
   const wdOf = (row) => { const m = /^(mo|di|mi|do|fr|sa|so)/i.exec(row.cells[wdCol] || ""); return m ? m[1][0].toUpperCase() + m[1][1].toLowerCase() : ""; };
-  grid = { headText, groups, rows: body.map(row => ({ ...row, wd: wdOf(row), day: row.cells[dayCol] ?? "" })) };
+  const rowsOut = body.map(row => ({ ...row, wd: wdOf(row), day: row.cells[dayCol] ?? "" }));
+  const noteOf = new Map(rowsOut.flatMap(row => groups.filter(g => g.noteCol != null).map(g => [colName(g.col) + row.r, colName(g.noteCol) + row.r])));
+  grid = { headText, groups, noteOf, rows: rowsOut };
   values = new Map(); original = new Map(); undoStack.length = 0; openNotes = new Set();
   for (const row of grid.rows) for (const g of grid.groups) for (const c of [g.col, g.noteCol]) {
     if (c == null) continue;
@@ -351,7 +365,7 @@ function notesEditor(row) {
     const ref = colName(g.noteCol) + row.r;
     const lab = el("label", "", `Anmerkung ${g.label}`);
     const inp = el("input");
-    inp.type = "text"; inp.id = "note-" + ref; inp.value = values.get(ref) || ""; inp.placeholder = "z. B. ab 10 Uhr";
+    inp.type = "text"; inp.id = "note-" + ref; inp.value = values.get(ref) || ""; inp.placeholder = "z. B. Später (ab 17 Uhr)";
     inp.autocomplete = "off";
     inp.addEventListener("focus", () => { inp.dataset.before = values.get(ref) || ""; });
     inp.addEventListener("input", () => { values.set(ref, inp.value); paintRow(row.r); updateSummary(); });
@@ -402,33 +416,90 @@ function updateSummary() {
 function setBrush(b) {
   brush = b;
   for (const btn of $("brushes").querySelectorAll("[data-brush]")) btn.setAttribute("aria-pressed", btn.dataset.brush === b);
-  $("hint").textContent = b === "no" ? "Felder antippen: kann nicht (leere Felder sind automatisch rot)" : `Felder antippen: ${STATUS[b].label}`;
+  $("quick").hidden = b !== "maybe";
+  if (b !== "maybe") $("ownform").hidden = true;
+  $("hint").textContent = b === "maybe" && noteSel ? `Felder antippen: vielleicht · ${noteSel}` : b === "no" ? "Felder antippen: kann nicht (leere Felder sind automatisch rot)" : `Felder antippen: ${STATUS[b].label}`;
 }
 $("brushes").addEventListener("click", (ev) => { const b = ev.target.closest("[data-brush]"); if (b) setBrush(b.dataset.brush); });
 
 function pushUndo(before) { undoStack.push(before); if (undoStack.length > 200) undoStack.shift(); updateSummary(); }
+// Schnell-Hinweise für „Vielleicht“: fest + eigene (nur in diesem Browser gemerkt).
+const QUICK = ["Später (ab 16 Uhr)", "Später (ab 16.30 Uhr)", "Später (ab 17 Uhr)"];
+const NOTES_KEY = "verfuegbarkeit.notes";
+let noteSel = "";
+function customNotes() { try { const v = JSON.parse(localStorage.getItem(NOTES_KEY) || "[]"); return Array.isArray(v) ? v.filter(x => typeof x === "string" && x.trim()) : []; } catch { return []; } }
+function saveCustom(list) { try { localStorage.setItem(NOTES_KEY, JSON.stringify(list.slice(0, 8))); } catch { /* gesperrt: gilt nur für diese Sitzung */ } }
+const isQuick = (n) => { const t = (n || "").trim(); return !!t && (QUICK.includes(t) || customNotes().includes(t)); };
+function renderQuick() {
+  const q = $("quick");
+  q.textContent = "";
+  const chipBtn = (label, value, extra) => {
+    const b = el("button", "qchip" + (extra ? " " + extra : ""), label);
+    b.type = "button"; b.dataset.note = value; b.setAttribute("aria-pressed", value === noteSel);
+    return b;
+  };
+  // Kurzlabel: „Später (ab 17 Uhr)“ → „ab 17“; in die Zelle kommt der volle Text.
+  const short = (n) => n.replace(/^Später \((.*?)( Uhr)?\)$/, "$1");
+  q.appendChild(el("span", "qlab", "Hinweis:"));
+  q.appendChild(chipBtn("ohne", ""));
+  for (const n of QUICK) { const b = chipBtn(short(n), n); b.title = n; q.appendChild(b); }
+  for (const n of customNotes()) {
+    const b = chipBtn(short(n), n, "custom");
+    b.title = n;
+    const x = el("span", "del", "×"); x.dataset.del = n; x.setAttribute("aria-label", `„${n}“ entfernen`);
+    b.appendChild(x);
+    q.appendChild(b);
+  }
+  const add = el("button", "qchip add", "+ eigener");
+  add.type = "button"; add.dataset.add = "1";
+  q.appendChild(add);
+}
+$("quick").addEventListener("click", (ev) => {
+  const del = ev.target.closest("[data-del]");
+  if (del) { ev.stopPropagation(); saveCustom(customNotes().filter(n => n !== del.dataset.del)); if (noteSel === del.dataset.del) noteSel = ""; renderQuick(); return; }
+  if (ev.target.closest("[data-add]")) { $("ownform").hidden = false; $("own").focus(); return; }
+  const chip = ev.target.closest("[data-note]");
+  if (chip) { noteSel = chip.dataset.note; renderQuick(); setBrush("maybe"); }
+});
+$("ownform").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const t = $("own").value.trim();
+  if (t) { if (!QUICK.includes(t)) saveCustom([t, ...customNotes().filter(n => n !== t)]); noteSel = t; }
+  $("own").value = ""; $("ownform").hidden = true;
+  renderQuick(); setBrush("maybe");
+});
+$("own").addEventListener("keydown", (ev) => { if (ev.key === "Escape") { $("own").value = ""; $("ownform").hidden = true; } });
+
 function paint(refs, toggle) {
-  // „Kann nicht“ = leeres Feld; nochmal antippen mit derselben Farbe setzt ebenfalls auf leer (= rot) zurück.
-  const target = brush === "no" ? "" : STATUS[brush].text;
-  const allSame = toggle && refs.every(r => (statusOf(values.get(r)) || "no") === brush);
-  const next = allSame ? "" : target;
+  // „Kann nicht“ = leeres Feld; nochmal antippen mit derselben Farbe (und demselben Hinweis) setzt auf leer (= rot) zurück.
+  // Schnell-Hinweise gehören zur gelben Markierung: wird das Feld grün oder rot, fallen sie weg; eigene Anmerkungen bleiben.
+  const note = (r) => grid.noteOf.get(r);
+  const st = (r) => statusOf(values.get(r)) || "no";
+  const allSame = toggle && refs.every(r => st(r) === brush && (brush !== "maybe" || !noteSel || !note(r) || (values.get(note(r)) || "").trim() === noteSel));
   const before = new Map();
-  for (const r of refs) if ((values.get(r) || "") !== next) { before.set(r, values.get(r) || ""); values.set(r, next); }
+  const set = (r, v) => { if (r == null || (values.get(r) || "") === v) return; if (!before.has(r)) before.set(r, values.get(r) || ""); values.set(r, v); };
+  for (const r of refs) {
+    const n = note(r), cur = n ? values.get(n) || "" : "";
+    if (allSame || brush !== "maybe") { set(r, allSame || brush === "no" ? "" : STATUS[brush].text); if (n && isQuick(cur)) set(n, ""); }
+    else { set(r, STATUS.maybe.text); if (n && noteSel) set(n, noteSel); }
+  }
   if (!before.size) return;
   pushUndo(before);
-  for (const r of new Set(refs.map(r => splitRef(r).row))) paintRow(r);
+  refreshRows(before.keys());
+}
+function refreshRows(refs) {
+  for (const r of new Set([...refs].map(r => splitRef(r).row))) {
+    paintRow(r);
+    const box = $("list").querySelector(`.row[data-row="${r}"] .notes`);
+    if (box) for (const inp of box.querySelectorAll("input")) inp.value = values.get(inp.id.slice(5)) || "";
+  }
   updateSummary();
 }
 $("undo").addEventListener("click", () => {
   const before = undoStack.pop();
   if (!before) return;
   for (const [r, v] of before) values.set(r, v);
-  for (const r of new Set([...before.keys()].map(r => splitRef(r).row))) {
-    paintRow(r);
-    const box = $("list").querySelector(`.row[data-row="${r}"] .notes`);
-    if (box) for (const inp of box.querySelectorAll("input")) inp.value = values.get(inp.id.slice(5)) || "";
-  }
-  updateSummary();
+  refreshRows(before.keys());
 });
 
 // Maus: über mehrere Felder ziehen färbt alle. Touch: nur Antippen (Wischen bleibt Scrollen).
@@ -620,6 +691,7 @@ const fitBar = () => document.documentElement.style.setProperty("--bar-h", bar.o
 if (typeof ResizeObserver === "function") new ResizeObserver(fitBar).observe(bar);
 window.addEventListener("resize", fitBar);
 fitBar();
+renderQuick();
 setBrush("ok");
 if (typeof DecompressionStream !== "function") showError("Dieser Browser ist zu alt. Bitte Safari 16.4+, Chrome oder Firefox nehmen.");
 else loadFile(SAMPLE.name, Uint8Array.from(atob(SAMPLE.b64), ch => ch.charCodeAt(0)).buffer, true);
