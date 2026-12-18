@@ -49,7 +49,7 @@ button:disabled { opacity: .45; cursor: default }
 .list { display: grid; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; user-select: none; -webkit-user-select: none }
 .row { display: grid; grid-template-columns: 46px repeat(var(--shifts, 2), minmax(0, 1fr)) 34px; gap: 6px; padding: 5px 6px; align-items: center; border-top: 1px solid var(--line) }
 .row.we { background: var(--weekend) }
-.head { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 2; background: var(--surface); border-top: 0; padding-block: 8px;
+.head { background: var(--surface); border-top: 0; padding-block: 8px;
   font-size: .78rem; font-weight: 700; color: var(--muted); letter-spacing: .04em; text-transform: uppercase }
 .week { padding: 10px 10px 4px; font-size: .76rem; font-weight: 700; color: var(--muted); letter-spacing: .05em; text-transform: uppercase; border-top: 1px solid var(--line) }
 .list > .week:nth-child(2) { border-top: 0 }
@@ -101,6 +101,8 @@ button:disabled { opacity: .45; cursor: default }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 170px; background: var(--fg); color: var(--bg);
   padding: 8px 14px; border-radius: 8px; font-size: .9rem; z-index: 6; max-width: calc(100% - 32px) }
 @media (prefers-reduced-motion: no-preference) { .cell { transition: background-color .12s, border-color .12s } }
+/* Handy: Platz für die schwebenden Knöpfe der Claude-App über dem Titel. */
+@media (max-width: 720px) and (pointer: coarse) { header { padding-top: 52px } }
 @media (max-width: 420px) {
   .row { grid-template-columns: 40px repeat(var(--shifts, 2), minmax(0, 1fr)) 28px; gap: 5px; padding-inline: 4px }
   .notes { padding-left: 0 }
