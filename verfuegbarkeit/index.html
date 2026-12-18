@@ -89,29 +89,26 @@ button:disabled { opacity: .45; cursor: default }
 .ownform { display: flex; gap: 6px }
 .ownform input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg) }
 .ownform button { min-height: 40px }
-.brushes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px }
+.brushes { display: grid; grid-template-columns: repeat(3, 1fr) 52px; gap: 6px }
+.brush.undo { font-size: 1.3rem; color: var(--muted) }
+.actions { display: flex; flex-wrap: wrap; gap: 8px }
+.endsave { display: grid; padding-top: 4px }
+.endsave .savebtn { min-height: 52px; font-size: 1.05rem }
 .brush { display: grid; justify-items: center; align-content: center; gap: 0; padding: 6px 4px; min-height: 52px; font-weight: 700; line-height: 1.15; border-width: 2px }
 .brush small { font-weight: 400; font-size: .72rem; opacity: .85 }
 .brush.ok { background: var(--ok-bg); color: var(--ok-fg); border-color: var(--ok-bg) }
 .brush.maybe { background: var(--maybe-bg); color: var(--maybe-fg); border-color: var(--maybe-bg) }
 .brush.no { background: var(--no-bg); color: var(--no-fg); border-color: var(--no-bg) }
 .brush[aria-pressed="true"] { border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg) inset }
-.tools { display: flex; align-items: center; gap: 8px }
-.tools .hint { flex: 1; min-width: 0; font-size: .82rem; color: var(--muted) }
-.tools button { min-height: 36px; padding: 4px 12px; font-size: .9rem }
 .primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 700 }
 .err { color: var(--danger); margin: 0 }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 170px; background: var(--fg); color: var(--bg);
   padding: 8px 14px; border-radius: 8px; font-size: .9rem; z-index: 6; max-width: calc(100% - 32px) }
 @media (prefers-reduced-motion: no-preference) { .cell { transition: background-color .12s, border-color .12s } }
-/* Handy: Platz für die schwebenden Knöpfe der Claude-App über dem Titel. */
-@media (max-width: 720px) and (pointer: coarse) { header { padding-top: 52px } }
 @media (max-width: 420px) {
   .row { grid-template-columns: 40px repeat(var(--shifts, 2), minmax(0, 1fr)) 28px; gap: 5px; padding-inline: 4px }
   .notes { padding-left: 0 }
   .brush small { display: none }
-  .tools .hint { display: none }
-  .tools { justify-content: flex-end }
 }
 </style>
 
@@ -121,7 +118,10 @@ button:disabled { opacity: .45; cursor: default }
       <h1>Verfügbarkeiten</h1>
       <div class="file" id="fileinfo"></div>
     </div>
-    <label class="btn" for="file" id="openbtn" hidden>Andere Datei öffnen<input id="file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+    <div class="actions" id="actions" hidden>
+      <button type="button" class="primary savebtn" id="save" disabled>Excel speichern</button>
+      <label class="btn" for="file">Andere Datei<input id="file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+    </div>
   </header>
   <div class="empty" id="empty">
     <p>Lade den Arbeitsplan des Monats hoch (.xlsx). Die Seite merkt sich die Datei und deine Einträge in diesem Browser, bis du eine andere öffnest.</p>
@@ -130,6 +130,7 @@ button:disabled { opacity: .45; cursor: default }
   <div class="summary" id="summary"></div>
   <p class="err" id="error" hidden></p>
   <div class="list" id="list"></div>
+  <div class="endsave" id="endsave" hidden><button type="button" class="primary savebtn" id="save2" disabled>Excel speichern</button></div>
 </div>
 
 <div class="bar" id="bar" hidden>
@@ -140,11 +141,7 @@ button:disabled { opacity: .45; cursor: default }
       <button type="button" class="brush ok" data-brush="ok">Verfügbar<small>kann</small></button>
       <button type="button" class="brush maybe" data-brush="maybe">Vielleicht<small>eingeschränkt / unsicher</small></button>
       <button type="button" class="brush no" data-brush="no">Kann nicht<small>= leeres Feld</small></button>
-    </div>
-    <div class="tools">
-      <div class="hint" id="hint">Farbe wählen, dann Felder antippen</div>
-      <button type="button" id="undo" disabled>Rückgängig</button>
-      <button type="button" class="primary" id="save" disabled>Excel speichern</button>
+      <button type="button" class="brush undo" id="undo" disabled aria-label="Rückgängig" title="Rückgängig">↶<small>zurück</small></button>
     </div>
   </div>
 </div>
@@ -418,7 +415,7 @@ function updateSummary() {
   }
   const n = changedRefs().length;
   $("undo").disabled = !undoStack.length;
-  $("save").textContent = n ? `Excel speichern (${n})` : "Excel speichern";
+  for (const b of document.querySelectorAll(".savebtn")) b.textContent = n ? `Excel speichern (${n} geändert)` : "Excel speichern";
 }
 
 // Pinsel: Tipp färbt das Feld, gleicher Tipp nochmal macht es wieder frei.
@@ -428,7 +425,6 @@ function setBrush(b) {
   $("quick").hidden = b === "no";
   $("quick").dataset.brush = b;
   if (b === "no") $("ownform").hidden = true;
-  $("hint").textContent = b !== "no" && noteSel ? `Felder antippen: ${STATUS[b].label} · ${noteSel}` : b === "no" ? "Felder antippen: kann nicht (leere Felder sind automatisch rot)" : `Felder antippen: ${STATUS[b].label}`;
 }
 $("brushes").addEventListener("click", (ev) => { const b = ev.target.closest("[data-brush]"); if (b) setBrush(b.dataset.brush); });
 
@@ -450,7 +446,6 @@ function renderQuick() {
   };
   // Kurzlabel: „Später (ab 17 Uhr)“ → „ab 17“; in die Zelle kommt der volle Text.
   const short = (n) => n.replace(/^Später \((.*?)( Uhr)?\)$/, "$1");
-  q.appendChild(el("span", "qlab", "Hinweis:"));
   q.appendChild(chipBtn("ohne", ""));
   for (const n of QUICK) { const b = chipBtn(short(n), n); b.title = n; q.appendChild(b); }
   for (const n of customNotes()) {
@@ -460,8 +455,8 @@ function renderQuick() {
     b.appendChild(x);
     q.appendChild(b);
   }
-  const add = el("button", "qchip add", "+ eigener");
-  add.type = "button"; add.dataset.add = "1";
+  const add = el("button", "qchip add", "+");
+  add.type = "button"; add.dataset.add = "1"; add.title = "Eigenen Hinweis anlegen"; add.setAttribute("aria-label", "Eigenen Hinweis anlegen");
   q.appendChild(add);
 }
 $("quick").addEventListener("click", (ev) => {
@@ -652,8 +647,7 @@ async function buildFile() {
   for (const e of book.entries) out.push(replace.has(e.name) ? await makeEntry(e, replace.get(e.name)) : e);
   return writeZip(out);
 }
-$("save").addEventListener("click", async () => {
-  const btn = $("save");
+async function saveExcel(btn) {
   btn.disabled = true;
   try {
     // Auf einer Kopie arbeiten, damit mehrfaches Speichern nicht Formate stapelt.
@@ -675,7 +669,8 @@ $("save").addEventListener("click", async () => {
     }
   } catch (e) { showError(e); }
   finally { btn.disabled = false; }
-});
+}
+for (const b of document.querySelectorAll(".savebtn")) b.addEventListener("click", () => saveExcel(b));
 
 // ---------- Datei laden ----------
 // Zuletzt geöffnete Datei + Einträge pro Browser merken (Original-Bytes und geänderte Zellen).
@@ -692,8 +687,8 @@ function persistSoon() {
   }, 300);
 }
 function showBook(on) {
-  $("empty").hidden = on; $("bar").hidden = !on; $("openbtn").hidden = !on;
-  $("summary").hidden = !on; $("list").hidden = !on;
+  $("empty").hidden = on; $("bar").hidden = !on; 
+  $("summary").hidden = !on; $("list").hidden = !on; $("actions").hidden = !on; $("endsave").hidden = !on;
   fitBar();
 }
 async function loadFile(name, buf, saved) {
@@ -703,7 +698,7 @@ async function loadFile(name, buf, saved) {
     await openBook(name, buf);
     lastB64 = b64;
     if (saved) for (const [ref, v] of Object.entries(saved)) if (values.has(ref) && typeof v === "string") values.set(ref, v);
-    render(); showBook(true); $("save").disabled = false;
+    render(); showBook(true); for (const b of document.querySelectorAll(".savebtn")) b.disabled = false;
     persistSoon();
   } catch (e) { showError(e); }
 }
