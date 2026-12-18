@@ -43,7 +43,7 @@ button:disabled { opacity: .45; cursor: default }
 .summary { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .9rem; color: var(--muted); font-variant-numeric: tabular-nums }
 .summary b { color: var(--fg) }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: 0 }
-.dot.ok { background: var(--ok-line) } .dot.maybe { background: var(--maybe-line) } .dot.no { background: var(--no-line) } .dot.none { border: 1.5px dashed var(--muted) }
+.dot.ok { background: var(--ok-line) } .dot.maybe { background: var(--maybe-line) } .dot.no { background: var(--no-line) }
 
 .list { display: grid; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; user-select: none; -webkit-user-select: none }
 .row { display: grid; grid-template-columns: 46px repeat(var(--shifts, 2), minmax(0, 1fr)) 34px; gap: 6px; padding: 5px 6px; align-items: center; border-top: 1px solid var(--line) }
@@ -75,13 +75,12 @@ button:disabled { opacity: .45; cursor: default }
 .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--surface); border-top: 1px solid var(--line);
   padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)) }
 .bar .inner { max-width: 720px; margin: 0 auto; display: grid; gap: 8px }
-.brushes { display: grid; grid-template-columns: repeat(3, 1fr) .8fr; gap: 6px }
+.brushes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px }
 .brush { display: grid; justify-items: center; align-content: center; gap: 0; padding: 6px 4px; min-height: 52px; font-weight: 700; line-height: 1.15; border-width: 2px }
 .brush small { font-weight: 400; font-size: .72rem; opacity: .85 }
 .brush.ok { background: var(--ok-bg); color: var(--ok-fg); border-color: var(--ok-bg) }
 .brush.maybe { background: var(--maybe-bg); color: var(--maybe-fg); border-color: var(--maybe-bg) }
 .brush.no { background: var(--no-bg); color: var(--no-fg); border-color: var(--no-bg) }
-.brush.clear { color: var(--muted) }
 .brush[aria-pressed="true"] { border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg) inset }
 .tools { display: flex; align-items: center; gap: 8px }
 .tools .hint { flex: 1; min-width: 0; font-size: .82rem; color: var(--muted) }
@@ -118,8 +117,7 @@ button:disabled { opacity: .45; cursor: default }
     <div class="brushes" id="brushes" role="group" aria-label="Farbe zum Eintragen">
       <button type="button" class="brush ok" data-brush="ok">Verfügbar<small>kann</small></button>
       <button type="button" class="brush maybe" data-brush="maybe">Vielleicht<small>eingeschränkt / unsicher</small></button>
-      <button type="button" class="brush no" data-brush="no">Kann nicht<small>nicht verfügbar</small></button>
-      <button type="button" class="brush clear" data-brush="clear">Leeren<small>Feld frei</small></button>
+      <button type="button" class="brush no" data-brush="no">Kann nicht<small>= leeres Feld</small></button>
     </div>
     <div class="tools">
       <div class="hint" id="hint">Farbe wählen, dann Felder antippen</div>
@@ -320,7 +318,7 @@ function render() {
       weekNo++;
       const end = grid.rows.slice(i).find((r, j) => j > 0 && r.wd === "Mo");
       const last = end ? grid.rows[grid.rows.indexOf(end) - 1] : grid.rows[grid.rows.length - 1];
-      list.appendChild(el("div", "week", `Woche ${weekNo} · ${row.day}.–${last.day}.`));
+      list.appendChild(el("div", "week", `Woche ${weekNo} · ${row.day}.${last === row ? "" : "–" + last.day + "."}`));
     }
     const line = el("div", "row" + (row.wd === "Sa" || row.wd === "So" ? " we" : ""));
     line.dataset.row = row.r;
@@ -365,7 +363,7 @@ function notesEditor(row) {
   return box;
 }
 function paintCell(cell) {
-  const text = values.get(cell.dataset.ref) || "", st = statusOf(text);
+  const text = values.get(cell.dataset.ref) || "", st = statusOf(text) || "no";
   cell.className = "cell" + (st ? " " + st : "");
   cell.querySelector(".v").textContent = st && st !== "other" ? STATUS[st].label : text;
   const note = cell.dataset.note ? (values.get(cell.dataset.note) || "").trim() : "";
@@ -383,14 +381,14 @@ function paintRow(r) {
 function repaint() { for (const row of grid.rows) paintRow(row.r); updateSummary(); }
 function changedRefs() { return [...values].filter(([k, v]) => v !== original.get(k)); }
 function updateSummary() {
-  const counts = { ok: 0, maybe: 0, no: 0, none: 0 };
+  const counts = { ok: 0, maybe: 0, no: 0 };
   for (const row of grid.rows) for (const g of grid.groups) {
     const st = statusOf(values.get(colName(g.col) + row.r));
-    if (st === "ok" || st === "maybe" || st === "no") counts[st]++; else if (!st) counts.none++;
+    if (st !== "other") counts[st || "no"]++;
   }
   const s = $("summary");
   s.textContent = "";
-  for (const [k, label] of [["ok", "verfügbar"], ["maybe", "vielleicht"], ["no", "kann nicht"], ["none", "noch offen"]]) {
+  for (const [k, label] of [["ok", "verfügbar"], ["maybe", "vielleicht"], ["no", "kann nicht"]]) {
     const span = el("span");
     span.append(el("span", "dot " + k), el("b", "", counts[k]), " " + label);
     s.appendChild(span);
@@ -404,14 +402,15 @@ function updateSummary() {
 function setBrush(b) {
   brush = b;
   for (const btn of $("brushes").querySelectorAll("[data-brush]")) btn.setAttribute("aria-pressed", btn.dataset.brush === b);
-  $("hint").textContent = b === "clear" ? "Felder antippen zum Leeren" : `Felder antippen: ${STATUS[b].label}`;
+  $("hint").textContent = b === "no" ? "Felder antippen: kann nicht (leere Felder sind automatisch rot)" : `Felder antippen: ${STATUS[b].label}`;
 }
 $("brushes").addEventListener("click", (ev) => { const b = ev.target.closest("[data-brush]"); if (b) setBrush(b.dataset.brush); });
 
 function pushUndo(before) { undoStack.push(before); if (undoStack.length > 200) undoStack.shift(); updateSummary(); }
 function paint(refs, toggle) {
-  const target = brush === "clear" ? "" : STATUS[brush].text;
-  const allSame = toggle && brush !== "clear" && refs.every(r => statusOf(values.get(r)) === brush);
+  // „Kann nicht“ = leeres Feld; nochmal antippen mit derselben Farbe setzt ebenfalls auf leer (= rot) zurück.
+  const target = brush === "no" ? "" : STATUS[brush].text;
+  const allSame = toggle && refs.every(r => (statusOf(values.get(r)) || "no") === brush);
   const next = allSame ? "" : target;
   const before = new Map();
   for (const r of refs) if ((values.get(r) || "") !== next) { before.set(r, values.get(r) || ""); values.set(r, next); }
@@ -550,8 +549,13 @@ function widenColumns(changed) {
     c.setAttribute("min", col); c.setAttribute("max", col); c.setAttribute("width", width.toFixed(2)); c.setAttribute("customWidth", "1");
   }
 }
+// Leere Schichtfelder gelten als „kann nicht“ und landen so in der Excel-Datei.
+function exportChanges() {
+  const shiftRefs = new Set(grid.rows.flatMap(row => grid.groups.map(g => colName(g.col) + row.r)));
+  return [...values].map(([ref, v]) => [ref, shiftRefs.has(ref) && !v.trim() ? STATUS.no.text : v]).filter(([ref, v]) => v !== original.get(ref));
+}
 async function buildFile() {
-  const changed = changedRefs();
+  const changed = exportChanges();
   const rowsByNum = new Map([...book.doc.getElementsByTagNameNS(NS, "row")].map(r => [+r.getAttribute("r"), r]));
   const styleFor = styleWriter();
   for (const [ref, text] of changed) {
