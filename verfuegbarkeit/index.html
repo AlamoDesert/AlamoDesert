@@ -80,6 +80,7 @@ button:disabled { opacity: .45; cursor: default }
 .quick .qlab { font-size: .82rem; color: var(--muted) }
 .qchip { flex: none; min-height: 34px; padding: 4px 12px; border-radius: 999px; font-size: .88rem; display: inline-flex; align-items: center; gap: 6px }
 .qchip[aria-pressed="true"] { background: var(--maybe-bg); color: var(--maybe-fg); border-color: var(--maybe-line); font-weight: 700 }
+.quick[data-brush="ok"] .qchip[aria-pressed="true"] { background: var(--ok-bg); color: var(--ok-fg); border-color: var(--ok-line) }
 .qchip .del { opacity: .6; font-size: 1rem; line-height: 1; padding: 0 2px }
 .qchip.add { color: var(--accent) }
 .ownform { display: flex; gap: 6px }
@@ -124,7 +125,7 @@ button:disabled { opacity: .45; cursor: default }
 
 <div class="bar">
   <div class="inner">
-    <div class="quick" id="quick" role="group" aria-label="Hinweis für Vielleicht" hidden></div>
+    <div class="quick" id="quick" role="group" aria-label="Hinweis zur Schicht" hidden></div>
     <form id="ownform" class="ownform" hidden><input id="own" type="text" autocomplete="off" placeholder="Eigener Hinweis, z. B. Später (ab 18 Uhr)" aria-label="Eigener Hinweis"><button type="submit" class="primary">Übernehmen</button></form>
     <div class="brushes" id="brushes" role="group" aria-label="Farbe zum Eintragen">
       <button type="button" class="brush ok" data-brush="ok">Verfügbar<small>kann</small></button>
@@ -416,14 +417,15 @@ function updateSummary() {
 function setBrush(b) {
   brush = b;
   for (const btn of $("brushes").querySelectorAll("[data-brush]")) btn.setAttribute("aria-pressed", btn.dataset.brush === b);
-  $("quick").hidden = b !== "maybe";
-  if (b !== "maybe") $("ownform").hidden = true;
-  $("hint").textContent = b === "maybe" && noteSel ? `Felder antippen: vielleicht · ${noteSel}` : b === "no" ? "Felder antippen: kann nicht (leere Felder sind automatisch rot)" : `Felder antippen: ${STATUS[b].label}`;
+  $("quick").hidden = b === "no";
+  $("quick").dataset.brush = b;
+  if (b === "no") $("ownform").hidden = true;
+  $("hint").textContent = b !== "no" && noteSel ? `Felder antippen: ${STATUS[b].label} · ${noteSel}` : b === "no" ? "Felder antippen: kann nicht (leere Felder sind automatisch rot)" : `Felder antippen: ${STATUS[b].label}`;
 }
 $("brushes").addEventListener("click", (ev) => { const b = ev.target.closest("[data-brush]"); if (b) setBrush(b.dataset.brush); });
 
 function pushUndo(before) { undoStack.push(before); if (undoStack.length > 200) undoStack.shift(); updateSummary(); }
-// Schnell-Hinweise für „Vielleicht“: fest + eigene (nur in diesem Browser gemerkt).
+// Schnell-Hinweise für „Verfügbar“ und „Vielleicht“: fest + eigene (nur in diesem Browser gemerkt).
 const QUICK = ["Später (ab 16 Uhr)", "Später (ab 16.30 Uhr)", "Später (ab 17 Uhr)"];
 const NOTES_KEY = "verfuegbarkeit.notes";
 let noteSel = "";
@@ -459,29 +461,30 @@ $("quick").addEventListener("click", (ev) => {
   if (del) { ev.stopPropagation(); saveCustom(customNotes().filter(n => n !== del.dataset.del)); if (noteSel === del.dataset.del) noteSel = ""; renderQuick(); return; }
   if (ev.target.closest("[data-add]")) { $("ownform").hidden = false; $("own").focus(); return; }
   const chip = ev.target.closest("[data-note]");
-  if (chip) { noteSel = chip.dataset.note; renderQuick(); setBrush("maybe"); }
+  if (chip) { noteSel = chip.dataset.note; renderQuick(); setBrush(brush); }
 });
 $("ownform").addEventListener("submit", (ev) => {
   ev.preventDefault();
   const t = $("own").value.trim();
   if (t) { if (!QUICK.includes(t)) saveCustom([t, ...customNotes().filter(n => n !== t)]); noteSel = t; }
   $("own").value = ""; $("ownform").hidden = true;
-  renderQuick(); setBrush("maybe");
+  renderQuick(); setBrush(brush);
 });
 $("own").addEventListener("keydown", (ev) => { if (ev.key === "Escape") { $("own").value = ""; $("ownform").hidden = true; } });
 
 function paint(refs, toggle) {
   // „Kann nicht“ = leeres Feld; nochmal antippen mit derselben Farbe (und demselben Hinweis) setzt auf leer (= rot) zurück.
-  // Schnell-Hinweise gehören zur gelben Markierung: wird das Feld grün oder rot, fallen sie weg; eigene Anmerkungen bleiben.
+  // Schnell-Hinweise gelten für Grün und Gelb; wird das Feld rot, fallen sie weg, eigene Anmerkungen bleiben.
   const note = (r) => grid.noteOf.get(r);
   const st = (r) => statusOf(values.get(r)) || "no";
-  const allSame = toggle && refs.every(r => st(r) === brush && (brush !== "maybe" || !noteSel || !note(r) || (values.get(note(r)) || "").trim() === noteSel));
+  const withNote = brush !== "no" && noteSel;
+  const allSame = toggle && refs.every(r => st(r) === brush && (!withNote || !note(r) || (values.get(note(r)) || "").trim() === noteSel));
   const before = new Map();
   const set = (r, v) => { if (r == null || (values.get(r) || "") === v) return; if (!before.has(r)) before.set(r, values.get(r) || ""); values.set(r, v); };
   for (const r of refs) {
     const n = note(r), cur = n ? values.get(n) || "" : "";
-    if (allSame || brush !== "maybe") { set(r, allSame || brush === "no" ? "" : STATUS[brush].text); if (n && isQuick(cur)) set(n, ""); }
-    else { set(r, STATUS.maybe.text); if (n && noteSel) set(n, noteSel); }
+    if (allSame || brush === "no") { set(r, ""); if (n && isQuick(cur)) set(n, ""); }
+    else { set(r, STATUS[brush].text); if (n && withNote) set(n, noteSel); }
   }
   if (!before.size) return;
   pushUndo(before);
