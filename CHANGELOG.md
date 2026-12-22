@@ -2,6 +2,9 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.28 – 22.12.2026
+- Der Reiter „Check-ins“ (Check-in-Erstattung) ist wieder da und nach dem Update gleich eingeschaltet. Ausschalten geht in der Verwaltung mit dem Schalter „Check-ins“.
+
 ## 1.28.27 – 13.12.2026
 - Aufgaben mit Unterpunkten lassen sich nicht mehr über die Hauptaufgabe abhaken. Erledigt ist sie, sobald alle Unterpunkte abgehakt sind. Ein Tipp auf die Hauptaufgabe klappt die Unterpunkte auf und zu; im Erinnerungs-Fenster heißt der Knopf „Zur Aufgabe“; im Auschecken-Fenster stehen die Unterpunkte einzeln zum Abhaken.
 

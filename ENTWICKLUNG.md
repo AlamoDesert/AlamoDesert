@@ -52,7 +52,7 @@ Mindestens prüfen:
 1. `node tools/build.mjs` läuft ohne Fehler, danach `node tools/test-fenster.cjs` (Playwright/Chromium): spielt alle Eingabefenster durch – Enter speichert, Eingaben überleben Neuzeichnen und PIN-Sperre, kein doppeltes Anlegen. Bei Änderungen an der Mac-Hülle oder am Update-Format zusätzlich `node tools/test-update.cjs`.
 2. `index.html` im Browser: Einchecken, Haken setzen, Übergabe schreiben, Auschecken, Zeiten-Ansicht.
 3. Bei Änderungen am Speicher: alte Sicherung einspielen (Verwaltung › Datensicherung) – muss weiter funktionieren.
-4. Check-ins (nur falls wieder eingeschaltet): Dateien aus `testdaten/checkins/` einlesen, Ergebnis mit `LIESMICH.md` vergleichen.
+4. Check-ins: Dateien aus `testdaten/checkins/` einlesen, Ergebnis mit `LIESMICH.md` vergleichen.
 5. Monatsplan-Import: PDF und XLSX; auf dem iPad (Safari) wenn möglich.
 
 ## Regeln

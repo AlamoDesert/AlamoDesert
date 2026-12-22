@@ -20,7 +20,7 @@ export function mount(container, opts = {}) {
   const CHECKIN_URL = opts.checkinUrl || null;
   // Ab 1.18 ausgebaut: kein Reiter, kein Schalter, keine Knöpfe. Code und Daten (cfg.features.checkins, cir.* der Seite) bleiben erhalten;
   // wieder einschalten = true setzen und neu bauen.
-  const CHECKINS_ENABLED = false;
+  const CHECKINS_ENABLED = true; // ab 1.28.28 wieder eingebaut
   // Farbschema wie die einbettende Seite (claude.ai setzt data-theme).
   if (root.host) {
     const syncTheme = () => { const t = document.documentElement.getAttribute("data-theme"); if (t) host.setAttribute("data-theme", t); else host.removeAttribute("data-theme"); };
@@ -1052,7 +1052,15 @@ export function mount(container, opts = {}) {
   // Einmalig (pro Gerät, rz2meta.ciPlanV1): Check-in-Aufgaben aus dem Aufgaben-Plan nehmen, solange Check-ins ausgebaut sind.
   // Vergangene Tage behalten ihren festgehaltenen Stand.
   function stripCheckinPlan() {
-    if (CHECKINS_ENABLED || state.readOnly) return;
+    if (state.readOnly) return;
+    // Ab 1.28.28 wieder eingebaut: einmalig (rz2meta.ciOnV1) den Reiter einschalten; danach gilt der Schalter unter Verwaltung › System.
+    if (CHECKINS_ENABLED) {
+      const meta = LS.get("rz2meta", {});
+      if (meta.ciOnV1) return;
+      LS.set("rz2meta", { ...meta, ciOnV1: new Date().toISOString() });
+      if (!(state.cfg.features && state.cfg.features.checkins)) { const features = { ...(state.cfg.features || {}), checkins: true }; state.cfg = { ...state.cfg, features }; persistCfg({ features }); }
+      return;
+    }
     const meta = LS.get("rz2meta", {});
     if (meta.ciPlanV1) return;
     LS.set("rz2meta", { ...meta, ciPlanV1: new Date().toISOString() });

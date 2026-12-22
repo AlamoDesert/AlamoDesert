@@ -4,7 +4,7 @@ Drei unabhängige Anwendungen:
 
 | Ordner | Anwendung | Kurzbeschreibung |
 | --- | --- | --- |
-| `app/`, `mac/`, `tools/` | **Rezeption Schichtcheck** | Digitale Checkliste für Früh- und Spätschicht mit Dienstplan, Arbeitszeiten, Schichtübergabe und Erinnerungen (Check-in-Erstattung ausgebaut, Code bleibt erhalten). |
+| `app/`, `mac/`, `tools/` | **Rezeption Schichtcheck** | Digitale Checkliste für Früh- und Spätschicht mit Dienstplan, Arbeitszeiten, Schichtübergabe und Erinnerungen sowie Check-in-Erstattung (abschaltbar in der Verwaltung). |
 | `courtside/` | **Courtside** | Turnier-App (PWA) für Padel, Pickleball und Tennis mit Online-Anmeldung, live unter https://courtside-turniere.netlify.app. |
 | `atlas/` | **Live Karten** | Karte mit freien Live-Daten (Flugzeuge, Erdbeben, Verkehrskameras), PWA mit Netlify-Proxy. Details in CLAUDE.md. |
 

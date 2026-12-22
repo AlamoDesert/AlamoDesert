@@ -369,6 +369,13 @@ srv.listen(0, async () => {
     check(prev === 1 && d && d.frueh.includes("pa") && ben && d.spaet.includes(ben.id) && d.notes && d.notes.spaet === "Turnier" && await q(p, ".card.imp").count() === 0, "Dienstplan: Monatsplan einlesen und „Übernehmen“ trägt ihn ein");
     try { fs.unlinkSync(f); } catch {} }
 
+  // Check-ins (ab 1.28.28 wieder eingebaut): Reiter einmalig eingeschaltet, Seite lädt
+  { const tab = q(p, '.tab[data-view="erstattung"]'); const vis = await tab.isVisible();
+    await tab.click(); await p.waitForTimeout(1200);
+    const fr = p.frames().find(f => /checkin\.html/.test(f.url()));
+    check(vis && !!fr && await fr.locator("#runBtn").count() === 1, "Check-ins: Reiter sichtbar, Seite lädt");
+    await q(p, '.tab[data-view="schicht"]').click(); await step(200); }
+
   check(!errs.length, "keine Skriptfehler" + (errs.length ? ": " + errs.join(" | ") : ""));
   await b.close(); srv.close();
   console.log(fails ? `\n${fails} Prüfung(en) fehlgeschlagen` : "\nAlle Prüfungen bestanden");
