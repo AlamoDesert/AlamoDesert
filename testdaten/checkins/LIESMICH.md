@@ -12,7 +12,7 @@ Alle Namen und E-Mail-Adressen sind erfunden. Prüftag: **Freitag, 23.10.2026**.
 
 ## Erwartetes Ergebnis (Standard-Regeln)
 
-19 Check-ins: **7 Erstatten · 7 Prüfen · 5 Keine**, Buchungsliste **58,00 €**.
+22 Check-ins: **7 Erstatten · 9 Prüfen · 6 Keine**, Buchungsliste **58,00 €**.
 
 | Anbieter | Name | Ergebnis | Betrag | Warum |
 |---|---|---|---|---|
@@ -30,10 +30,13 @@ Alle Namen und E-Mail-Adressen sind erfunden. Prüftag: **Freitag, 23.10.2026**.
 | Wellhub | Rita Rückhand | Prüfen | 10,50 € | Zahlung in Playtomic noch offen |
 | USC | Emil Nordlicht | Prüfen | 9,00 € | E-Mail passt, in Playtomic aber „Klara Südwind“ – anderer Nachname |
 | USC | Anna Maria Winter | Prüfen | 9,00 € | in Playtomic nur „Anna Maria“ – Nachname fehlt |
+| USC | Maximilian Birke | Prüfen | 9,00 € | in Playtomic „Max Birke“ – Kurzform des Vornamens |
+| USC | Peter Tanne | Prüfen | 9,00 € | E-Mail passt, in Playtomic aber „Sabine Tanne“ – anderer Vorname |
 | USC | Clara Ecke | Keine | – | Squash: nur der Bucher bekommt die Gutschrift |
 | USC | Felix Allein | Keine | – | allein gebucht, kein Splitpayment |
 | USC | Otto Storno | Keine | – | Buchung storniert, zählt nicht („Keine Buchung …“) |
 | USC | Unbekannt Gast | Keine | – | keine Buchung am Prüftag |
 | USC | Moritz Sandmann | Keine | – | in Playtomic „Moritz Sandberg“ – andere Person |
+| USC | Oskar Erle | Keine | – | nur „Jule Erle“ am Prüftag, steht als Hinweis dabei |
 
 Danach lohnt es sich, unter **2 · Wallet buchen** die Buchungsliste durchzuklicken und eine „Prüfen“-Zeile freizugeben.

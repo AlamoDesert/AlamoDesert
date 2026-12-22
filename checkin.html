@@ -610,14 +610,49 @@ function closeToken(a, b) {
   return a === b || levenshtein(a, b) <= (Math.min(a.length, b.length) < 8 ? 1 : 2);
 }
 
+// Kurz- und Rufformen, die sich nicht am Wortanfang erkennen lassen (alle ohne Umlaute, wie normName sie liefert).
+const NICKNAMES = ['anton toni tony', 'alexander alexandra sascha sasha lex sandra xandra', 'johannes johann hannes hans jo', 'joachim jochen achim', 'sebastian basti bastian wastl',
+  'elisabeth elisabet elizabeth lisa lisbeth sissi elli ella betty liesel else', 'katharina catharina katarina kathrin katrin kati kathi kate kaethe ina', 'christian christoph christopher kristian chris krischan', 'christina christine christiane kristina kristin tina chris nina',
+  'michael michi michel mike micha maik', 'matthias mathias matze hias matthew', 'nikolaus nicolas nikolas niklas nico niko klaus', 'robert rob bob bobby', 'william wilhelm willi willy will bill', 'friedrich frederik frederic fritz fred freddy',
+  'andreas andi andy andre', 'thomas tom tommy', 'stefan stephan steffen steve steven', 'josef joseph jupp sepp beppo', 'georg joerg schorsch george juergen', 'heinrich heinz henry heiner harry', 'ludwig lutz louis luis', 'maximilian maximiliane max maxi',
+  'benjamin ben benni benny', 'daniel daniela dani danny', 'gabriele gabriela gabi gaby', 'susanne susanna susi sanne', 'margarete margarethe margareta grete gretel greta rita', 'magdalena magdalene lena leni magda', 'helena helene lena leni', 'theresa therese teresa resi',
+  'franziska franzi sissi', 'ulrich ulrike uli ulli', 'rudolf rudi rolf', 'richard richie rick', 'leonard leonhard leonardo leo lenny', 'konstantin constantin konsti tino', 'valentin valentina vali tino', 'philipp philip phillip pip', 'jakob jacob jacques', 'barbara babsi baerbel',
+  'antonia antje toni', 'veronika vroni vera', 'ferdinand ferdi nando', 'emanuel manuel manuela manu', 'dietrich dieter dirk', 'gerhard gerd gert', 'bernhard bernd berni', 'eduard edi ede eddie eddy edward', 'viktoria victoria vicky viki', 'jonathan johnny jonny john'].map(l => new Set(l.split(' ')));
+
+/** Kann es derselbe Vorname sein? Gleich, Tippfehler, Kürzel („M.“), Wortanfang (Alex/Alexander) oder bekannte Rufform. */
+function givenRelated(x, y) {
+  if (x === y) return true;
+  const [k, l] = x.length < y.length ? [x, y] : [y, x];
+  if ((k.length === 1 || k.length >= 3) && l.startsWith(k)) return true;
+  if (k.length >= 3 && closeToken(x, y)) return true;
+  return NICKNAMES.some(g => g.has(x) && g.has(y));
+}
+const anyRelated = (xs, ys) => xs.some(x => ys.some(y => givenRelated(x, y)));
+
+/** Gleicher Nachname, Vorname anders geschrieben – oder gleicher Vorname, Nachname nur als Kürzel. Beide Reihenfolgen. */
+function compareGiven(ta, tb) {
+  const a1 = ta.slice(0, -1), b1 = tb.slice(0, -1), a2 = ta.slice(1), b2 = tb.slice(1);
+  const la = ta[ta.length - 1], lb = tb[tb.length - 1], fa = ta[0], fb = tb[0];
+  if (la.length > 1) {
+    for (const [ga, gb] of [la === lb && [a1, b1], la === fb && [a1, b2], fa === lb && [a2, b1]].filter(Boolean)) {
+      if (ga.join('') === gb.join('')) return { score: 0.95, why: '' };
+      if (anyRelated(ga, gb)) return { score: 0.9, why: 'vorname' };
+    }
+  }
+  if ((la.length === 1) !== (lb.length === 1) && la[0] === lb[0] && anyRelated(a1, b1)) return { score: 0.88, why: 'kurz' };
+  return null;
+}
+
 /**
  * Vergleicht zwei Namen, Vor- und Nachname einzeln. score: ≥0.95 = sicher (Nachname stimmt überein),
- * darunter = von Hand prüfen, 0 = andere Person. why: "nachname" | "vorname" | "fehlt" (Nachname fehlt oder ist unvollständig).
+ * darunter = von Hand prüfen, 0 = andere Person. why: "nachname" | "vorname" | "fehlt" (Nachname fehlt oder ist unvollständig) | "kurz" (Nachname abgekürzt). a = Check-in, b = Playtomic.
  */
 function compareNames(a, b) {
   const none = { score: 0, why: '' };
   if (!a || !b) return none;
   const ta = a.split(' '), tb = b.split(' ');
+  // Playtomic kennt nur einen Vornamen: Vorschlag zum Prüfen, nie automatisch.
+  if (tb.length === 1 && ta.length > 1) return b.length > 2 && ta.slice(0, -1).includes(b) ? { score: 0.86, why: 'fehlt' } : none;
   if (ta.length < 2 || tb.length < 2) return a === b ? { score: 0.9, why: 'fehlt' } : none;
   const sa = [...ta].sort().join(' '), sb = [...tb].sort().join(' ');
   if (sa === sb) return { score: 1, why: '' };
@@ -626,6 +661,8 @@ function compareNames(a, b) {
   const setB = new Set(tb);
   const common = ta.filter(t => setB.has(t)).length;
   if (common >= 2 && (common === ta.length || common === tb.length)) return la === lb ? { score: 0.95, why: '' } : { score: 0.9, why: 'fehlt' };
+  const given = compareGiven(ta, tb);
+  if (given) return given;
   const ratio = 1 - levenshtein(sa, sb) / Math.max(sa.length, sb.length);
   if (ratio < 0.85) return none;
   const score = Math.min(ratio, 0.94);
@@ -648,6 +685,13 @@ function surnameConflict(ci, p) {
   const last = tp[tp.length - 1];
   if (last.length === 1) return !tc[tc.length - 1].startsWith(last);
   return !tc.some(t => t === last) && !closeToken(tc[tc.length - 1], last) && !tp.includes(tc[tc.length - 1]);
+}
+
+/** Steht in Playtomic ein anderer Vorname (z. B. Familienmitglied mit derselben E-Mail)? Rufformen und Kürzel zählen als gleich. */
+function givenConflict(ci, p) {
+  const tc = ci.norm.split(' ').filter(Boolean), last = tc[tc.length - 1];
+  const tp = p.norm.split(' ').filter(t => t && t !== last);
+  return !!tp.length && !anyRelated(tc.slice(0, -1), tp);
 }
 
 /* Eigene Dialoge statt prompt()/confirm(): die Mac-App (Electron) kennt kein prompt(), eingebettete Seiten dürfen oft keine Dialoge öffnen. */
@@ -1016,16 +1060,18 @@ function findCandidates(ci, bookings) {
     for (const p of b.participants) {
       const nm = matchNames(ci, p);
       let es = p.email ? emailScore([ci.norm, ci.norm2 || ci.norm], p.email) : 0;
-      const conflict = es > 0 && surnameConflict(ci, p);
+      const conflict = !es ? '' : surnameConflict(ci, p) ? 'nachname' : givenConflict(ci, p) ? 'vorname' : '';
       if (conflict) es = Math.min(es, 0.9);
       const score = Math.max(nm.score, es);
       if (!score) continue;
       const via = nm.score >= es ? 'name' : 'email';
-      cands.push({ b, p, score, via, why: via === 'name' ? nm.why : conflict ? 'nachname' : '' });
+      cands.push({ b, p, score, via, why: via === 'name' ? nm.why : conflict });
     }
   }
   const safe = cands.filter(c => c.score >= 0.95);
-  return safe.length ? safe : cands;
+  // Ohne sicheren Treffer nur die ähnlichsten Teilnehmer vorschlagen.
+  const top = Math.max(...cands.map(c => c.score));
+  return safe.length ? safe : cands.filter(c => c.score === top);
 }
 
 /** Klartext, warum ein Name von Hand zu prüfen ist. */
@@ -1033,6 +1079,7 @@ function whyText(ci, { p, via, why }) {
   const both = `Check-in „${ci.name}“, Playtomic „${p.name}“`;
   if (why === 'nachname') return `Nachname weicht ab: ${both}`;
   if (why === 'vorname') return `Vorname weicht ab: ${both}`;
+  if (why === 'kurz') return `Nachname nur abgekürzt: ${both}`;
   if (why === 'fehlt') return `Nachname fehlt oder ist unvollständig: ${both}`;
   return via === 'email' ? `E-Mail passt nur teilweise zum Namen: „${p.email}“` : `Name nur ähnlich: ${both}`;
 }
@@ -1049,7 +1096,12 @@ function evaluate(ci, bookings, refKey, credited) {
   const cands = findCandidates(ci, bookings);
   if (!cands.length) {
     if (!ci.norm.includes(' ')) { res.status = 'review'; res.reasons.push(`Nachname fehlt im Check-in: „${ci.name}“`); }
-    else res.reasons.push('Keine Buchung mit diesem Namen am Prüftag');
+    else {
+      res.reasons.push('Keine Buchung mit diesem Namen am Prüftag');
+      const last = ci.norm.split(' ').pop();
+      const same = [...new Set(bookings.flatMap(b => b.participants).filter(p => p.norm.split(' ').includes(last)).map(p => p.name))];
+      if (same.length) res.notes.push(`Gleicher Nachname, anderer Vorname: ${same.slice(0, 3).join(', ')}`);
+    }
     return res;
   }
   // Der Check-in gilt für den ganzen Tag, und zwar für die erste Buchung der Person (unabhängig von der Check-in-Uhrzeit).

@@ -2,6 +2,11 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.30 – 22.12.2026
+- Check-ins: Kurz- und Rufformen von Vornamen werden gefunden (Max/Maximilian, Toni/Anton, Alex/Alexander, „M. Müller“), ebenso „Max M.“ oder nur „Max“ in Playtomic. Solche Treffer stehen unter „zu entscheiden“ mit beiden Namen.
+- Check-ins: Passt nur die E-Mail, steht in Playtomic aber ein anderer Vorname (z. B. Familienmitglied), wird nicht mehr automatisch erstattet.
+- Check-ins: Gibt es keinen Treffer, nennt der Hinweis Personen mit gleichem Nachnamen am Prüftag.
+
 ## 1.28.29 – 22.12.2026
 - Check-ins: Der Nachname zählt jetzt einzeln. Automatisch erstattet wird nur, wenn er übereinstimmt (oder die E-Mail den vollen Namen bestätigt und in Playtomic kein anderer Nachname steht). Weicht er leicht ab oder fehlt er, steht der Check-in unter „zu entscheiden“ und nennt beide Namen; bei einem klar anderen Nachnamen gibt es keinen Treffer.
 - Check-ins: Stehen Vor- und Nachname in getrennten Spalten oder Zeilen („Max | Mustermann“, „Mustermann, Max“), liest das Programm beide. Bisher fiel der Nachname weg. Das gilt auch für die Hansefit-Liste.
