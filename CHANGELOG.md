@@ -2,6 +2,11 @@
 
 Version = `version` in `mac/package.json`. Neueste zuerst. Neue Einträge oben anfügen.
 
+## 1.28.29 – 22.12.2026
+- Check-ins: Der Nachname zählt jetzt einzeln. Automatisch erstattet wird nur, wenn er übereinstimmt (oder die E-Mail den vollen Namen bestätigt und in Playtomic kein anderer Nachname steht). Weicht er leicht ab oder fehlt er, steht der Check-in unter „zu entscheiden“ und nennt beide Namen; bei einem klar anderen Nachnamen gibt es keinen Treffer.
+- Check-ins: Stehen Vor- und Nachname in getrennten Spalten oder Zeilen („Max | Mustermann“, „Mustermann, Max“), liest das Programm beide. Bisher fiel der Nachname weg. Das gilt auch für die Hansefit-Liste.
+- Check-ins: Ein nur ähnlicher Name nimmt der richtigen Person die Gutschrift nicht mehr weg.
+
 ## 1.28.28 – 22.12.2026
 - Der Reiter „Check-ins“ (Check-in-Erstattung) ist wieder da und nach dem Update gleich eingeschaltet. Ausschalten geht in der Verwaltung mit dem Schalter „Check-ins“.
 

@@ -12,7 +12,7 @@ Alle Namen und E-Mail-Adressen sind erfunden. Prüftag: **Freitag, 23.10.2026**.
 
 ## Erwartetes Ergebnis (Standard-Regeln)
 
-16 Check-ins: **7 Erstatten · 5 Prüfen · 4 Keine**, Buchungsliste **58,00 €**.
+19 Check-ins: **7 Erstatten · 7 Prüfen · 5 Keine**, Buchungsliste **58,00 €**.
 
 | Anbieter | Name | Ergebnis | Betrag | Warum |
 |---|---|---|---|---|
@@ -24,13 +24,16 @@ Alle Namen und E-Mail-Adressen sind erfunden. Prüftag: **Freitag, 23.10.2026**.
 | Hansefit | Paul Volley (ID 26DZT9EB) | Erstatten | 9,50 € | Name kommt aus der Hansefit-Liste |
 | USC | Nina Netz | Erstatten | 9,00 € | Event „Afterwork Padel“, Preis geschätzt |
 | USC | Jonas Wand | Prüfen | 18,00 € | Squash: Regel verlangt Prüfung, Faktor ×2 |
-| Wellpass | Katharina Schmidt | Prüfen | 7,50 € | in Playtomic „Katharina Schmid“ – nur ähnlich |
+| Wellpass | Katharina Schmidt | Prüfen | 7,50 € | in Playtomic „Katharina Schmid“ – Nachname weicht ab |
 | USC | Hannes Aufschlag | Prüfen | – | Tennis: keine Regel hinterlegt |
 | Hansefit | ID 24XQ7K2P | Prüfen | – | ID fehlt in der Hansefit-Liste → „Name zuordnen“ |
 | Wellhub | Rita Rückhand | Prüfen | 10,50 € | Zahlung in Playtomic noch offen |
+| USC | Emil Nordlicht | Prüfen | 9,00 € | E-Mail passt, in Playtomic aber „Klara Südwind“ – anderer Nachname |
+| USC | Anna Maria Winter | Prüfen | 9,00 € | in Playtomic nur „Anna Maria“ – Nachname fehlt |
 | USC | Clara Ecke | Keine | – | Squash: nur der Bucher bekommt die Gutschrift |
 | USC | Felix Allein | Keine | – | allein gebucht, kein Splitpayment |
 | USC | Otto Storno | Keine | – | Buchung storniert, zählt nicht („Keine Buchung …“) |
 | USC | Unbekannt Gast | Keine | – | keine Buchung am Prüftag |
+| USC | Moritz Sandmann | Keine | – | in Playtomic „Moritz Sandberg“ – andere Person |
 
 Danach lohnt es sich, unter **2 · Wallet buchen** die Buchungsliste durchzuklicken und eine „Prüfen“-Zeile freizugeben.

@@ -598,19 +598,49 @@ function levenshtein(a, b) {
   return prev[n];
 }
 
-/** 1 = sicher gleich, ≥0.95 = sicher (Zweitname/Reihenfolge), 0.85–0.95 = ähnlich, 0 = kein Treffer */
-function nameScore(a, b) {
-  if (!a || !b) return 0;
-  if (a === b) return 1;
+/** Schreibweise fast gleich (Tippfehler): ein Zeichen, bei langen Namen zwei. */
+function closeToken(a, b) {
+  return a === b || levenshtein(a, b) <= (Math.min(a.length, b.length) < 8 ? 1 : 2);
+}
+
+/**
+ * Vergleicht zwei Namen, Vor- und Nachname einzeln. score: ≥0.95 = sicher (Nachname stimmt überein),
+ * darunter = von Hand prüfen, 0 = andere Person. why: "nachname" | "vorname" | "fehlt" (Nachname fehlt oder ist unvollständig).
+ */
+function compareNames(a, b) {
+  const none = { score: 0, why: '' };
+  if (!a || !b) return none;
   const ta = a.split(' '), tb = b.split(' ');
+  if (ta.length < 2 || tb.length < 2) return a === b ? { score: 0.9, why: 'fehlt' } : none;
   const sa = [...ta].sort().join(' '), sb = [...tb].sort().join(' ');
-  if (sa === sb) return 1;
-  const setB = new Set(tb), setA = new Set(ta);
+  if (sa === sb) return { score: 1, why: '' };
+  const [fa, la, fb, lb] = [ta[0], ta[ta.length - 1], tb[0], tb[tb.length - 1]];
+  if ((fa === fb && la === lb) || (fa === lb && la === fb)) return { score: 0.95, why: '' };
+  const setB = new Set(tb);
   const common = ta.filter(t => setB.has(t)).length;
-  if (common >= 2 && (common === ta.length || common === tb.length)) return 0.95;
-  if (ta.length >= 2 && tb.length >= 2 && ta[0] === tb[0] && ta[ta.length - 1] === tb[tb.length - 1]) return 0.95;
+  if (common >= 2 && (common === ta.length || common === tb.length)) return la === lb ? { score: 0.95, why: '' } : { score: 0.9, why: 'fehlt' };
   const ratio = 1 - levenshtein(sa, sb) / Math.max(sa.length, sb.length);
-  return ratio >= 0.85 ? Math.min(ratio, 0.94) : 0;
+  if (ratio < 0.85) return none;
+  const score = Math.min(ratio, 0.94);
+  if (closeToken(fa, fb) && closeToken(la, lb)) return { score, why: la === lb ? 'vorname' : 'nachname' };
+  if (closeToken(fa, lb) && closeToken(la, fb)) return { score, why: la === fb || fa === lb ? 'vorname' : 'nachname' };
+  return none;
+}
+
+/** Bester Vergleich über beide Umlaut-Schreibweisen (Müller = Mueller = Muller). */
+function matchNames(ci, p) {
+  const x = compareNames(ci.norm, p.norm);
+  const y = compareNames(normSimple(ci.name), normSimple(p.name));
+  return y.score > x.score ? y : x;
+}
+
+/** Trägt der Playtomic-Teilnehmer einen anderen Nachnamen? „Toni M.“ passt zu Meier, „Toni K.“ nicht. */
+function surnameConflict(ci, p) {
+  const tp = p.norm.split(' ').filter(Boolean), tc = ci.norm.split(' ').filter(Boolean);
+  if (tp.length < 2) return false;
+  const last = tp[tp.length - 1];
+  if (last.length === 1) return !tc[tc.length - 1].startsWith(last);
+  return !tc.some(t => t === last) && !closeToken(tc[tc.length - 1], last) && !tp.includes(tc[tc.length - 1]);
 }
 
 /* Eigene Dialoge statt prompt()/confirm(): die Mac-App (Electron) kennt kein prompt(), eingebettete Seiten dürfen oft keine Dialoge öffnen. */
@@ -818,6 +848,35 @@ function looksLikeName(s) {
   return !!s && /[a-zäöüß]/i.test(s) && !isHfId(s) && !RE_DATE_ISO.test(s) && !RE_DATE_NUM.test(s) && !RE_DATE_TXT.test(s) && !/\d{1,2}:\d{2}/.test(s);
 }
 
+// Angaben neben dem Namen, die kein Nachname sind (Sportart, Status).
+const RE_NOT_NAME = /padel|squash|tennis|pickle|badminton|fitness|gym|yoga|kurs|course|event|court|platz|check|vor ort|\bapp\b|online|qr|best[äa]tigt|confirmed|erfolgreich|g[üu]ltig|valid|storn|cancel|plus|premium|basic|classic/i;
+const isNamePart = s => looksLikeName(s) && s.length > 1 && !RE_NOT_NAME.test(s) && !/\d/.test(s);
+const RE_PARTICLE = /^(von|van|de|der|den|zu|zum|zur|al|el|da|di|dos|le|la|ten|ter)\s/i;
+
+/** Vor- und Nachname in getrennten Spalten? order: "vn" | "nv" | "" laut Überschrift. */
+function nameColumns(text) {
+  for (const l of String(text || '').split(/\r?\n/)) {
+    if (!/vorname/i.test(l) || !/nachname|familienname/i.test(l)) continue;
+    const f = l.split(/[\t;,]/).map(x => x.trim().toLowerCase());
+    const v = f.findIndex(x => /^vorname/.test(x)), n = f.findIndex(x => /^(nachname|familienname)/.test(x));
+    if (v === 0 && n === 1) return 'vn';
+    if (n === 0 && v === 1) return 'nv';
+  }
+  return '';
+}
+
+/** Vollständiger Name aus den ersten Feldern: „Max | Mustermann“, „Mustermann, Max“ oder „Max Mustermann“. */
+function fullName(fields, order) {
+  const parts = fields[0].split(/[,;]/).map(x => x.trim());
+  const a = parts[0];
+  if (!looksLikeName(a)) return '';
+  const single = x => !/\s/.test(x) || RE_PARTICLE.test(x);
+  if (parts.length > 1) return single(a) && isNamePart(parts[1]) ? `${parts[1]} ${a}` : a;
+  const b = fields[1] || '';
+  if ((order || single(a)) && isNamePart(b)) return order === 'nv' ? `${b} ${a}` : `${a} ${b}`;
+  return a;
+}
+
 /** Fügt Datensätze zusammen, die das Portal über mehrere Zeilen verteilt (z. B. USC: Datum, dann Uhrzeit in eigener Zeile). */
 function logicalLines(text) {
   const lines = String(text || '').split(/\r?\n/).map(l => l.replace(/\s+$/, '')).filter(l => l.trim());
@@ -842,7 +901,11 @@ function logicalLines(text) {
     const sep = line.includes('\t') ? '\t' : line.includes(';') ? ';' : ',';
     const first = line.split(sep)[0].trim();
     const hasId = line.split(/[\t;,]/).some(f => isHfId(f.trim()));
-    if (!looksLikeName(first) && !hasId && pending.length && looksLikeName(pending[0])) line = pending[0] + '\t' + line.trim();
+    if (!looksLikeName(first) && !hasId && pending.length && looksLikeName(pending[0])) {
+      // „Max“ und „Mustermann“ in zwei Zeilen gehören zusammen, „Max Mustermann“ und „Padel“ nicht.
+      const two = !/\s/.test(pending[0]) && isNamePart(pending[1] || '');
+      line = (two ? pending[0] + ' ' + pending[1] : pending[0]) + '\t' + line.trim();
+    }
     pending = [];
     out.push(line);
   }
@@ -883,6 +946,7 @@ function parseHansefitBlocks(text, refDate) {
 function parseCheckins(text, provider, refDate) {
   if (provider === 'Hansefit' && String(text || '').split(/\r?\n/).some(l => isHfId(l.trim()))) return parseHansefitBlocks(text, refDate);
   const items = [];
+  const order = nameColumns(text);
   let skipped = 0;
   for (const raw of logicalLines(text)) {
     const line = raw.trim();
@@ -891,8 +955,7 @@ function parseCheckins(text, provider, refDate) {
     if (!when) { skipped++; continue; }
     const sep = line.includes('\t') ? '\t' : line.includes(';') ? ';' : ',';
     const fields = line.split(sep).map(f => f.trim());
-    const first = sep === '\t' ? fields[0].split(/[,;]/)[0].trim() : fields[0];
-    let name = looksLikeName(first) ? first : '';
+    let name = fullName(fields, order);
     let hfId = '';
     if (provider === 'Hansefit') {
       hfId = (fields.find(isHfId) || '').toUpperCase();
@@ -938,6 +1001,35 @@ function eventPrice(name) {
 }
 
 /* ================= Prüfung ================= */
+/** Mögliche Teilnehmer zu einem Check-in. Gibt es einen sicheren Treffer, zählen nur sichere (ähnliche Namen sind dann andere Personen). */
+function findCandidates(ci, bookings) {
+  const cands = [];
+  if (!ci.norm) return cands;
+  for (const b of bookings) {
+    for (const p of b.participants) {
+      const nm = matchNames(ci, p);
+      let es = p.email ? emailScore([ci.norm, ci.norm2 || ci.norm], p.email) : 0;
+      const conflict = es > 0 && surnameConflict(ci, p);
+      if (conflict) es = Math.min(es, 0.9);
+      const score = Math.max(nm.score, es);
+      if (!score) continue;
+      const via = nm.score >= es ? 'name' : 'email';
+      cands.push({ b, p, score, via, why: via === 'name' ? nm.why : conflict ? 'nachname' : '' });
+    }
+  }
+  const safe = cands.filter(c => c.score >= 0.95);
+  return safe.length ? safe : cands;
+}
+
+/** Klartext, warum ein Name von Hand zu prüfen ist. */
+function whyText(ci, { p, via, why }) {
+  const both = `Check-in „${ci.name}“, Playtomic „${p.name}“`;
+  if (why === 'nachname') return `Nachname weicht ab: ${both}`;
+  if (why === 'vorname') return `Vorname weicht ab: ${both}`;
+  if (why === 'fehlt') return `Nachname fehlt oder ist unvollständig: ${both}`;
+  return via === 'email' ? `E-Mail passt nur teilweise zum Namen: „${p.email}“` : `Name nur ähnlich: ${both}`;
+}
+
 function evaluate(ci, bookings, refKey, credited) {
   const res = { key: `${ci.provider}|${ci.norm || 'hf:' + ci.hfId}|${hhmm(ci.when)}`, ci, booking: null, participant: null, kind: null, amount: null, status: 'reject', reasons: [], notes: [] };
   if (!ci.norm) {
@@ -947,18 +1039,12 @@ function evaluate(ci, bookings, refKey, credited) {
     return res;
   }
 
-  const cands = [];
-  for (const b of bookings) {
-    for (const p of b.participants) {
-      const ns = nameScore(ci.norm, p.norm);
-      const es = p.email ? emailScore([ci.norm, ci.norm2 || ci.norm], p.email) : 0;
-      const score = Math.max(ns, es);
-      if (!score) continue;
-      const via = ns >= es ? 'name' : 'email';
-      cands.push({ b, p, score, via });
-    }
+  const cands = findCandidates(ci, bookings);
+  if (!cands.length) {
+    if (!ci.norm.includes(' ')) { res.status = 'review'; res.reasons.push(`Nachname fehlt im Check-in: „${ci.name}“`); }
+    else res.reasons.push('Keine Buchung mit diesem Namen am Prüftag');
+    return res;
   }
-  if (!cands.length) { res.reasons.push('Keine Buchung mit diesem Namen am Prüftag'); return res; }
   // Der Check-in gilt für den ganzen Tag, und zwar für die erste Buchung der Person (unabhängig von der Check-in-Uhrzeit).
   cands.sort((x, y) => (y.score >= 0.95) - (x.score >= 0.95) || x.b.start - y.b.start || y.score - x.score);
   // Erste erstattungsfähige Buchung des Tages; sind alle abzulehnen, zählt die Begründung der ersten Buchung.
@@ -982,10 +1068,11 @@ function evaluate(ci, bookings, refKey, credited) {
 }
 
 /** Prüft einen Check-in gegen eine konkrete Buchung. Ändert keinen Zustand. */
-function assessBooking(ci, { b, p, score, via }, refKey, credited) {
+function assessBooking(ci, cand, refKey, credited) {
+  const { b, p, score, via } = cand;
   const res = { booking: b, participant: p, kind: b.kind, matchVia: via, amount: null, status: 'reject', reasons: [], notes: [] };
   const review = [];
-  if (score < 0.95) review.push(via === 'email' ? `E-Mail passt nur teilweise zum Namen: „${p.email}“` : `Name nur ähnlich: „${p.name}“`);
+  if (score < 0.95) review.push(whyText(ci, cand));
   if (via === 'email') res.notes.push('Treffer über die E-Mail-Adresse, Name in Playtomic weicht ab');
 
   res.creditKey = b.id + '|' + (p.email.toLowerCase() || p.norm);
@@ -1057,9 +1144,10 @@ function runCheck() {
 
   const firstByPerson = new Map();
   const credited = new Set();
-  const results = [];
+  const results = [], open = [];
   for (const ci of all) {
-    const ident = ci.norm || 'hf:' + ci.hfId;
+    // Ohne Nachnamen ist „Max“ nicht sicher dieselbe Person wie ein anderer „Max“.
+    const ident = !ci.norm ? 'hf:' + ci.hfId : ci.norm.includes(' ') ? ci.norm : '';
     if (ident && firstByPerson.has(ident)) {
       const first = firstByPerson.get(ident);
       results.push({ key: `${ci.provider}|${ident}|${hhmm(ci.when)}|dup`, ci, booking: null, participant: null, kind: null, amount: null, status: 'reject',
@@ -1067,8 +1155,10 @@ function runCheck() {
       continue;
     }
     if (ident) firstByPerson.set(ident, ci);
-    results.push(evaluate(ci, bookings, refKey, credited));
+    open.push({ ci, at: results.push(null) - 1, safe: findCandidates(ci, bookings).some(c => c.score >= 0.95) });
   }
+  // Sichere Treffer zuerst: ein nur ähnlicher Name darf der richtigen Person die Gutschrift nicht wegnehmen.
+  for (const o of [...open.filter(x => x.safe), ...open.filter(x => !x.safe)]) results[o.at] = evaluate(o.ci, bookings, refKey, credited);
   state.results = results;
   state.queueIndex = 0;
   const set = activeRuleSet(refKey);
@@ -1106,7 +1196,7 @@ const STATUS_LABEL = { ok: 'Erstatten', review: 'Prüfen', reject: 'Keine' };
 function nameDiffers(r) {
   const p = r.participant;
   if (!p || !r.ci.name) return false;
-  return nameScore(r.ci.norm, p.norm) < 0.95;
+  return matchNames(r.ci, p).score < 0.95;
 }
 
 // Drei Gruppen statt einer langen Tabelle: zu entscheiden (oben), wird erstattet, keine Erstattung.
@@ -1657,7 +1747,8 @@ function parseHansefitRows(rows) {
   const hasHeader = !isHfId(String(rows[0][idCol] ?? '').trim());
   const header = hasHeader ? rows[0].map(h => normName(h)) : [];
   const vn = header.findIndex(h => h.includes('vorname'));
-  const nn = header.findIndex(h => h.includes('nachname'));
+  let nn = header.findIndex(h => /nachname|familienname|zuname/.test(h));
+  if (vn >= 0 && nn < 0) nn = header.findIndex((h, i) => i !== idCol && i !== vn && /\bname\b/.test(h));
   let nameCols;
   if (vn >= 0 && nn >= 0) nameCols = [vn, nn];
   else {
@@ -1667,7 +1758,10 @@ function parseHansefitRows(rows) {
       const sample = rows.slice(hasHeader ? 1 : 0, 30);
       const tc = [...Array(width).keys()].find(c => c !== idCol && sample.some(r => looksLikeName(String(r[c] ?? '').trim())));
       if (tc == null) throw new Error('Keine Namensspalte gefunden.');
-      nameCols = [tc];
+      // Steht in der Spalte nur ein Wort, gehört die nächste Spalte dazu (Vorname | Nachname).
+      const val = (r, c) => String(r[c] ?? '').trim();
+      const oneWord = sample.filter(r => val(r, tc)).every(r => !/\s/.test(val(r, tc)));
+      nameCols = oneWord && tc + 1 !== idCol && sample.some(r => isNamePart(val(r, tc + 1))) ? [tc, tc + 1] : [tc];
     }
   }
   const map = {};

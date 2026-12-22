@@ -374,6 +374,26 @@ srv.listen(0, async () => {
     await tab.click(); await p.waitForTimeout(1200);
     const fr = p.frames().find(f => /checkin\.html/.test(f.url()));
     check(vis && !!fr && await fr.locator("#runBtn").count() === 1, "Check-ins: Reiter sichtbar, Seite lädt");
+    // Nachnamen (ab 1.28.29): sicher nur, wenn der Nachname stimmt; Vor-/Nachname auch aus zwei Spalten
+    const T = path.join(__dirname, "../testdaten/checkins"), rd = n => fs.readFileSync(path.join(T, n), "utf8");
+    const nm = await fr.evaluate(() => { const S = (a, b) => matchNames({ name: a, norm: normName(a) }, { name: b, norm: normName(b) });
+      const P = t => parseCheckins(t, "USC", new Date(2026, 9, 23)).items.map(i => i.name).join("|"); const D = "23.10.2026\t09:52";
+      return { safe: [["Max Müller", "max mueller"], ["Max Müller", "Max Muller"], ["Müller Max", "Max Müller"], ["Max Peter Müller", "Max Müller"], ["Lea Meyer-Schulz", "Lea Schulz"]].filter(([a, b]) => S(a, b).score < 0.95),
+        unsure: [["Anna Maria Müller", "Anna Maria", "fehlt"], ["Max", "Max", "fehlt"], ["Katharina Schmidt", "Katharina Schmid", "nachname"], ["Alexander Schmidt", "Alexandra Schmidt", "vorname"]].filter(([a, b, w]) => { const r = S(a, b); return !(r.score > 0 && r.score < 0.95 && r.why === w); }),
+        none: [["Max Müller", "Max Schulz"], ["Max", "Max Müller"], ["Moritz Sandmann", "Moritz Sandberg"], ["Christopher Meier", "Christopher Maurer"]].filter(([a, b]) => S(a, b).score > 0),
+        read: [P("Max\tMuster\t" + D), P("Muster, Max\t" + D), P("Nachname\tVorname\tDatum\tZeit\nMuster\tMax\t" + D), P("Max;Muster;23.10.2026 09:52;Padel"), P("Max\nMuster\nPadel\n23. Okt. 2026 16:52"), P("Max Muster\nPadel\n23. Okt. 2026 16:52"), P("Max Muster\tPadel\t" + D), P("Max Muster\t" + D)].filter(x => x !== "Max Muster"),
+        only: P("Max\tPadel\t" + D) }; });
+    check(!nm.safe.length && !nm.unsure.length && !nm.none.length, "Check-ins: Nachname entscheidet über den Treffer " + JSON.stringify([nm.safe, nm.unsure, nm.none]));
+    check(!nm.read.length && nm.only === "Max", "Check-ins: Vor- und Nachname aus getrennten Spalten/Zeilen " + JSON.stringify(nm.read));
+    await fr.locator("#hfFile").setInputFiles(path.join(T, "hansefit-liste.csv")); await p.waitForTimeout(400);
+    await fr.locator("#bookingFile").setInputFiles(path.join(T, "playtomic-export_2026-10-23.csv")); await p.waitForTimeout(500);
+    const run = usc => fr.evaluate(t => { for (const k in t) document.querySelector("#paste-" + k).value = t[k]; runCheck(); return state.results.map(r => ({ n: r.ci.name, s: r.status, a: r.amount, w: r.reasons.join(" ") })); }, usc);
+    const all = await run({ USC: rd("1-usc.txt"), Wellpass: rd("2-wellpass.txt"), Wellhub: rd("3-wellhub.txt"), Hansefit: rd("4-hansefit.txt") });
+    const by = n => all.find(r => r.n === n) || {}, cnt = s => all.filter(r => r.s === s).length;
+    check(all.length === 19 && cnt("ok") === 7 && cnt("review") === 7 && cnt("reject") === 5 && all.filter(r => r.s === "ok").reduce((x, r) => x + r.a, 0) === 58, "Check-ins: Testdaten 7/7/5, 58,00 €");
+    check(by("Moritz Sandmann").s === "reject" && /Nachname weicht ab/.test(by("Emil Nordlicht").w) && /Nachname fehlt/.test(by("Anna Maria Winter").w) && by("Anton Meier").s === "ok", "Check-ins: anderer/fehlender Nachname wird nie automatisch erstattet");
+    const two = await run({ USC: "Katharina Schmidt\t23.10.2026\t12:50\nKatharina Schmid\t23.10.2026\t12:58\nMax\t23.10.2026\t09:00\nMax\t23.10.2026\t09:05", Wellpass: "", Wellhub: "", Hansefit: "" });
+    check(two[2].s === "reject" && two[3].s === "ok" && two[0].s === "review" && two[1].s === "review", "Check-ins: ähnlicher Name nimmt der richtigen Person nichts weg, „Max“ ohne Nachname → prüfen " + JSON.stringify(two));
     await q(p, '.tab[data-view="schicht"]').click(); await step(200); }
 
   check(!errs.length, "keine Skriptfehler" + (errs.length ? ": " + errs.join(" | ") : ""));
